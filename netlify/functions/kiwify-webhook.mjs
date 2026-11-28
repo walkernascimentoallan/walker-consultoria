@@ -6,7 +6,9 @@ export default async (req) => {
   if (req.method !== "POST") return json({ ok: false }, 405);
   const raw = await req.text();
   const url = new URL(req.url);
-  if (!assinaturaKiwifyOk(raw, url.searchParams.get("signature"))) return json({ ok: false, erro: "assinatura" }, 401);
+  const assinaturaOk = assinaturaKiwifyOk(raw, url.searchParams.get("signature"));
+  console.log("kiwify webhook: assinatura", assinaturaOk ? "valida" : "invalida");
+  if (!assinaturaOk) return json({ ok: false, erro: "assinatura" }, 401);
 
   let d;
   try { d = JSON.parse(raw); } catch { return json({ ok: false }, 400); }
