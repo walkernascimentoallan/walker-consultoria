@@ -38,7 +38,7 @@
 
   var FLOW = {
     inicio: {
-      texto: "Oi! Sou o assistente da Walker Consultoria. Me conta o que te trouxe aqui?",
+      texto: "Olá, eu sou o Antonio, assistente virtual da Walker Consultoria. Me conta o que te trouxe aqui?",
       opcoes: [
         { rotulo: "Quero me matricular num curso", vai: "cursos" },
         { rotulo: "Sou gestor de IES", vai: "perfil" },
