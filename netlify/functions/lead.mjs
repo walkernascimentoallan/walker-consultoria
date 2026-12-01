@@ -17,9 +17,9 @@ export default async (req) => {
     return json(400, { erro: "json inválido" });
   }
 
-  const { nome, email, interesse, consentimento, origem } = dados || {};
-  if (!nome || !email || consentimento !== true) {
-    return json(400, { erro: "nome, e-mail e consentimento são obrigatórios" });
+  const { nome, email, interesse, consentimento, origem, whatsapp, instituicao, nota } = dados || {};
+  if (!email || consentimento !== true) {
+    return json(400, { erro: "e-mail e consentimento são obrigatórios" });
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return json(400, { erro: "e-mail inválido" });
@@ -35,7 +35,11 @@ export default async (req) => {
     body: JSON.stringify({
       email,
       attributes: {
-        FIRSTNAME: String(nome).slice(0, 100),
+        FIRSTNAME: String(nome || "").slice(0, 100),
+        WHATSAPP: String(whatsapp || "").slice(0, 30),
+        INSTITUICAO: String(instituicao || "").slice(0, 150),
+        NOTA: String(nota || "").slice(0, 10),
+        ORIGEM: String(origem || "").slice(0, 100),
         INTERESSE_BOT: String(interesse || "").slice(0, 50),
         ORIGEM_BOT: String(origem || "").slice(0, 100),
         CONSENTIMENTO_DATA: new Date().toISOString(),
