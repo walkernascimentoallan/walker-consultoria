@@ -225,6 +225,9 @@ const acoes = {
   async setStatusAluno(id, status) {
     await patchDoc('alunos', id, { status });
   },
+  async setNivelCurso(id, nivel) {
+    await patchDoc('cursos', id, { nivel });
+  },
   async deleteAluno(id) {
     await apagarMatriculasDe(m => m.alunoId === id);
     await removeDoc('alunos', id);
@@ -326,7 +329,7 @@ function renderCursos() {
   const cursos = state.cursos.map(c => `
     <div class="card">
       <div class="toolbar">
-        <div><b>${esc(c.nome)}</b><span class="tag">${esc(c.nivel)}</span></div>
+        <div><b>${esc(c.nome)}</b> <label class="muted">Modalidade <select data-nivel-curso="${c.id}">${['Graduação', 'Pós-graduação', 'Curso livre'].map(n => `<option ${n === c.nivel ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
         <button class="danger" data-del-curso="${c.id}">Excluir curso</button>
       </div>
       <table>
@@ -359,7 +362,7 @@ function renderAlunos() {
   const rows = state.alunos.map(a => {
     const c = cursoById(a.cursoId);
     const p = progressaoDoAluno(a.id);
-    return `<tr data-busca="${esc((a.nome + ' ' + a.matricula).toLowerCase())}">
+    return `<tr data-busca="${esc((a.nome + ' ' + a.matricula).toLowerCase())}" data-curso="${esc(a.cursoId)}">
       <td>${esc(a.nome)}</td>
       <td>${esc(a.matricula)}</td>
       <td>${esc(c ? c.nome : '—')}</td>
@@ -390,6 +393,7 @@ function renderAlunos() {
     <div class="card">
       <div class="toolbar">
         <h2 style="margin:0">Alunos</h2>
+        <label>Filtrar por curso<select id="filtroCurso"><option value="">Todos os cursos</option>${opts}</select></label>
         <input id="busca" placeholder="Buscar por nome ou matrícula" style="min-width:260px">
       </div>
       <table>
@@ -623,6 +627,14 @@ document.addEventListener('change', e => {
   if (t.id === 'selAluno') { selAluno = t.value; render(); return; }
   if (t.dataset.etapa) {
     mudarEtapa(t.dataset.etapa, t.value).catch(() => showMsg('Não foi possível alterar a etapa.'));
+    return;
+  }
+  if (t.id === 'filtroCurso') {
+    document.querySelectorAll('tr[data-curso]').forEach(tr => { tr.style.display = !t.value || tr.dataset.curso === t.value ? '' : 'none'; });
+    return;
+  }
+  if (t.dataset.nivelCurso) {
+    gravar(() => acoes.setNivelCurso(t.dataset.nivelCurso, t.value));
     return;
   }
   if (t.dataset.statusAluno) {
