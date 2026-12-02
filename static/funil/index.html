@@ -88,7 +88,7 @@ select.etapa{min-width:130px}
 <main>
   <div id="aviso"></div>
 
-  <section id="login" class="login">
+  <section id="login" class="login" style="display:none">
     <div class="card">
       <h2>Entrar no funil</h2>
       <form id="fToken">
@@ -147,11 +147,12 @@ select.etapa{min-width:130px}
   </section>
 </main>
 
+<script src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
 <script>
 const ETAPAS = ['novo','contatado','agendado','proposta','fechado','perdido'];
 const COR_ETAPA = {novo:'#0e3b3d',contatado:'#14595c',agendado:'#2a7d80',proposta:'#c9a24a',fechado:'#15803d',perdido:'#b91c1c'};
 const PALETA = ['#0e3b3d','#c9a24a','#2a7d80','#8a6d2b','#5b8f91','#a7c4c5','#6b7280'];
-let senha = '';
+async function tokenAtual(){ const u = window.netlifyIdentity && netlifyIdentity.currentUser(); return u ? await u.jwt() : ''; }
 let leads = [];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
@@ -160,12 +161,12 @@ const aviso = (t, tipo) => { document.getElementById('aviso').innerHTML = t ? `<
 async function chamar(metodo, corpo) {
   const r = await fetch('/api/leads', {
     method: metodo,
-    headers: { 'authorization': 'Bearer ' + senha, 'content-type': 'application/json' },
+    headers: { 'authorization': 'Bearer ' + (await tokenAtual()), 'content-type': 'application/json' },
     body: corpo ? JSON.stringify(corpo) : undefined
   });
   let dados = {};
   try { dados = await r.json(); } catch (e) {}
-  if (r.status === 401) throw new Error('Senha incorreta. Confira se é a mesma configurada como LEADS_TOKEN no Netlify.');
+  if (r.status === 401) throw new Error('Sua sessão expirou. Entre novamente pela página de acesso.');
   if (!r.ok) throw new Error('Erro ' + r.status + ': ' + (dados.erro || 'falha ao falar com o servidor'));
   return dados;
 }
@@ -320,13 +321,10 @@ function exportarCsv() {
   a.click();
 }
 
-document.getElementById('fToken').addEventListener('submit', e => {
-  e.preventDefault();
-  senha = document.getElementById('token').value.trim();
-  carregar();
-});
+netlifyIdentity.on('init', u => { if (u) carregar(); else location.href = '/acesso/'; });
+netlifyIdentity.init();
 document.getElementById('btnAtualizar').addEventListener('click', carregar);
-document.getElementById('btnSair').addEventListener('click', () => { senha = ''; leads = []; location.reload(); });
+document.getElementById('btnSair').addEventListener('click', () => { netlifyIdentity.logout(); location.href = '/acesso/'; });
 document.getElementById('btnCsv').addEventListener('click', exportarCsv);
 document.getElementById('busca').addEventListener('input', desenharTabela);
 document.getElementById('filtroEtapa').addEventListener('change', desenharTabela);

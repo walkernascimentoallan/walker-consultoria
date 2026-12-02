@@ -1,0 +1,4 @@
+/sistema/*  /sistema/:splat  200  role=admin,secretaria,coordenacao
+/sistema/*  /acesso/  302
+/funil/*  /funil/:splat  200  role=admin,secretaria,coordenacao
+/funil/*  /acesso/  302
