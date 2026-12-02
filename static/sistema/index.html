@@ -142,7 +142,7 @@ function ouvir(col, next, error) {
 
 const SITUACOES = ['Cursando', 'Aprovado', 'Reprovado', 'Progressão Parcial', 'Concluído'];
 const STATUS_ALUNO = ['Ativo', 'Trancado', 'Concluído', 'Desligado'];
-const VIEWS = { painel: 'Painel', funil: 'Funil', cursos: 'Cursos', alunos: 'Alunos', matriculas: 'Matrículas', carteirinha: 'Carteirinha', dados: 'Dados' };
+const VIEWS = { painel: 'Painel', funil: 'Funil', cursos: 'Cursos', alunos: 'Alunos', matriculas: 'Matrículas', carteirinha: 'Carteirinha', prontuario: 'Prontuário', dados: 'Dados' };
 const CONFIG_PATH = 'config/geral';
 const COLS = ['cursos', 'alunos', 'matriculas'];
 
@@ -221,6 +221,12 @@ const acoes = {
   },
   async addAluno(dados) {
     await saveDoc('alunos', uid(), { ...dados, status: 'Ativo' });
+  },
+  async setSituacaoFinanceira(id, situacao) {
+    await patchDoc('alunos', id, { situacaoFinanceira: situacao });
+  },
+  async setOcorrencias(id, lista) {
+    await patchDoc('alunos', id, { ocorrencias: lista });
   },
   async setCarteirinha(id, liberada) {
     await patchDoc('alunos', id, { carteirinhaLiberada: liberada });
@@ -542,7 +548,7 @@ function graficosFunil() {
     <div class="card"><h2>Leads por origem</h2><table>${linhasOrig || '<tr><td class="muted">Sem dados.</td></tr>'}</table></div>`;
 }
 
-const VIEW_FN = { painel: renderPainel, funil: renderFunil, cursos: renderCursos, alunos: renderAlunos, matriculas: renderMatriculas, carteirinha: renderCarteirinha, dados: renderDados };
+const VIEW_FN = { painel: renderPainel, funil: renderFunil, cursos: renderCursos, alunos: renderAlunos, matriculas: renderMatriculas, carteirinha: renderCarteirinha, prontuario: renderProntuario, dados: renderDados };
 
 function render() {
   if (!store || !COLS.every(c => loaded[c])) return;
@@ -623,9 +629,57 @@ function gerarCarteirinhas() {
   if (bloqueados.length) showMsg(`${bloqueados.length} aluno(s) sem pagamento ou isenção ficaram de fora.`);
 }
 
+
+// ---------- Prontuário ----------
+const SITUACAO_FINANCEIRA = ['Em dia', 'Pendente', 'Inadimplente', 'Isento'];
+const ABAS_PRONTUARIO = { academico: 'Acadêmico', financeiro: 'Financeiro', documentos: 'Documentos', ocorrencias: 'Ocorrências', contato: 'Contato' };
+let abaProntuario = 'academico';
+
+function renderProntuario() {
+  if (!state.alunos.length) return '<div class="card"><p class="muted">Cadastre alunos primeiro.</p></div>';
+  if (!alunoById(selAluno)) selAluno = state.alunos[0].id;
+  const a = alunoById(selAluno);
+  const curso = cursoById(a.cursoId);
+  const mats = state.matriculas.filter(m => m.alunoId === a.id);
+  const opts = state.alunos.map(x => `<option value="${x.id}" ${x.id === a.id ? 'selected' : ''}>${esc(x.nome)} (${esc(x.matricula)})</option>`).join('');
+  const abas = Object.entries(ABAS_PRONTUARIO).map(([k, v]) => `<button data-aba="${k}" class="${abaProntuario === k ? 'on' : ''}">${v}</button>`).join('');
+  let corpo = '';
+  if (abaProntuario === 'academico') {
+    corpo = `<table>
+      <tr><th>Disciplina</th><th>Período letivo</th><th>Situação</th></tr>
+      ${mats.map(m => { const d = discById(m.disciplinaId); return `<tr><td>${esc(d ? d.nome : '(removida)')}</td><td>${esc(m.periodoLetivo || '—')}</td><td>${esc(m.situacao)}</td></tr>`; }).join('') || '<tr><td colspan="3" class="muted">Sem matrículas.</td></tr>'}
+    </table>`;
+  } else if (abaProntuario === 'financeiro') {
+    corpo = `<form class="row" id="fFinanceiro"><label>Situação financeira
+      <select name="situacao">${SITUACAO_FINANCEIRA.map(x => `<option ${x === (a.situacaoFinanceira || 'Em dia') ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+      <button class="primary">Salvar</button></form>
+      <p class="muted">A situação será ligada ao financeiro na próxima etapa. Por enquanto, é lançada à mão.</p>`;
+  } else if (abaProntuario === 'documentos') {
+    corpo = `<p class="muted">Documentos do aluno (identidade, certidões e histórico) serão anexados nesta aba na próxima etapa.</p>`;
+  } else if (abaProntuario === 'ocorrencias') {
+    const lista = a.ocorrencias || [];
+    corpo = `<form class="row" id="fOcorrencia"><label>Nova ocorrência<input name="texto" required></label><button class="primary">Registrar</button></form>
+      <table><tr><th>Data</th><th>Ocorrência</th></tr>
+      ${lista.map(o => `<tr><td>${esc(o.data)}</td><td>${esc(o.texto)}</td></tr>`).join('') || '<tr><td colspan="2" class="muted">Nenhuma ocorrência.</td></tr>'}</table>`;
+  } else {
+    corpo = `<table><tr><th>E-mail</th><td>${esc(a.email || '—')}</td></tr><tr><th>Período atual</th><td>${esc(a.periodo)}</td></tr><tr><th>Situação do aluno</th><td>${esc(a.status)}</td></tr></table>`;
+  }
+  return `
+    <div id="msg"></div>
+    <div class="card"><form class="row"><label>Aluno<select id="selAluno">${opts}</select></label></form></div>
+    <div class="card">
+      <h2>${esc(a.nome)}</h2>
+      <p class="muted">Matrícula ${esc(a.matricula)} · ${esc(curso ? curso.nome : 'sem curso')} · ${esc(curso ? curso.nivel : '')} · ${esc(a.periodo)}º período · ${esc(a.status)} · Financeiro: ${esc(a.situacaoFinanceira || 'Em dia')}</p>
+      <div class="row">${abas}</div>
+      ${corpo}
+    </div>`;
+}
+
 // ---------- Eventos ----------
 document.addEventListener('click', async e => {
   if (e.target.closest('#gerarCarteirinhas')) { gerarCarteirinhas(); return; }
+  const aba = e.target.closest('[data-aba]');
+  if (aba) { abaProntuario = aba.dataset.aba; render(); return; }
   const nav = e.target.closest('[data-v]');
   if (nav) {
     view = nav.dataset.v;
@@ -754,6 +808,17 @@ document.addEventListener('submit', e => {
     return;
   }
 
+  if (f.id === 'fFinanceiro') {
+    const a = alunoById(selAluno);
+    gravar(() => acoes.setSituacaoFinanceira(a.id, data.situacao));
+    return;
+  }
+  if (f.id === 'fOcorrencia') {
+    const a = alunoById(selAluno);
+    const lista = [...(a.ocorrencias || []), { data: new Date().toLocaleDateString('pt-BR'), texto: data.texto }];
+    gravar(() => acoes.setOcorrencias(a.id, lista));
+    return;
+  }
   if (f.id === 'fAluno') {
     if (state.alunos.some(a => a.matricula === data.matricula.trim())) { showMsg('Já existe um aluno com esta matrícula.'); return; }
     gravar(() => acoes.addAluno({
