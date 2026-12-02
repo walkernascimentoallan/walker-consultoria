@@ -142,7 +142,7 @@ function ouvir(col, next, error) {
 
 const SITUACOES = ['Cursando', 'Aprovado', 'Reprovado', 'Progressão Parcial', 'Concluído'];
 const STATUS_ALUNO = ['Ativo', 'Trancado', 'Concluído', 'Desligado'];
-const VIEWS = { painel: 'Painel', funil: 'Funil', cursos: 'Cursos', alunos: 'Alunos', matriculas: 'Matrículas', dados: 'Dados' };
+const VIEWS = { painel: 'Painel', funil: 'Funil', cursos: 'Cursos', alunos: 'Alunos', matriculas: 'Matrículas', carteirinha: 'Carteirinha', dados: 'Dados' };
 const CONFIG_PATH = 'config/geral';
 const COLS = ['cursos', 'alunos', 'matriculas'];
 
@@ -221,6 +221,9 @@ const acoes = {
   },
   async addAluno(dados) {
     await saveDoc('alunos', uid(), { ...dados, status: 'Ativo' });
+  },
+  async setCarteirinha(id, liberada) {
+    await patchDoc('alunos', id, { carteirinhaLiberada: liberada });
   },
   async setStatusAluno(id, status) {
     await patchDoc('alunos', id, { status });
@@ -539,7 +542,7 @@ function graficosFunil() {
     <div class="card"><h2>Leads por origem</h2><table>${linhasOrig || '<tr><td class="muted">Sem dados.</td></tr>'}</table></div>`;
 }
 
-const VIEW_FN = { painel: renderPainel, funil: renderFunil, cursos: renderCursos, alunos: renderAlunos, matriculas: renderMatriculas, dados: renderDados };
+const VIEW_FN = { painel: renderPainel, funil: renderFunil, cursos: renderCursos, alunos: renderAlunos, matriculas: renderMatriculas, carteirinha: renderCarteirinha, dados: renderDados };
 
 function render() {
   if (!store || !COLS.every(c => loaded[c])) return;
@@ -547,8 +550,82 @@ function render() {
   document.getElementById('main').innerHTML = VIEW_FN[view]();
 }
 
+
+// ---------- Carteirinha ----------
+const CART_LOGO = 'marca-walker-nome.svg';
+
+function renderCarteirinha() {
+  const cursoSel = state.cursos.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
+  const linhas = state.alunos.filter(a => a.status === 'Ativo').map(a => {
+    const c = cursoById(a.cursoId);
+    return `<tr data-curso="${esc(a.cursoId)}">
+      <td><input type="checkbox" data-sel="${a.id}"></td>
+      <td>${esc(a.nome)}</td><td>${esc(a.matricula)}</td><td>${esc(c ? c.nome : '—')}</td>
+      <td><label><input type="checkbox" data-carteira="${a.id}" ${a.carteirinhaLiberada ? 'checked' : ''}> Pago ou isento</label></td>
+    </tr>`;
+  }).join('');
+  return `
+    <div id="msg"></div>
+    <div class="card">
+      <h2>Carteirinha estudantil</h2>
+      <p class="muted">Só são emitidas carteirinhas de alunos marcados como "Pago ou isento". A marcação será ligada ao financeiro na próxima etapa.</p>
+      <div class="row">
+        <label>Filtrar por curso<select id="filtroCarteira"><option value="">Todos os cursos</option>${cursoSel}</select></label>
+        <label>Validade<input id="validadeCarteira" value="31/12/2026"></label>
+        <label>Órgão emissor<input id="orgaoCarteira" value="Secretaria Acadêmica"></label>
+        <button class="primary" id="gerarCarteirinhas">Gerar carteirinhas selecionadas</button>
+      </div>
+    </div>
+    <div class="card">
+      <table>
+        <tr><th></th><th>Nome</th><th>Matrícula</th><th>Curso</th><th>Liberação</th></tr>
+        ${linhas || '<tr><td colspan="5" class="muted">Nenhum aluno ativo.</td></tr>'}
+      </table>
+    </div>`;
+}
+
+function gerarCarteirinhas() {
+  const ids = [...document.querySelectorAll('[data-sel]:checked')].map(x => x.dataset.sel);
+  const alunos = ids.map(id => state.alunos.find(a => a.id === id)).filter(Boolean);
+  const bloqueados = alunos.filter(a => !a.carteirinhaLiberada);
+  const emitir = alunos.filter(a => a.carteirinhaLiberada);
+  if (!emitir.length) { showMsg('Selecione alunos marcados como "Pago ou isento".'); return; }
+  const validade = document.getElementById('validadeCarteira').value;
+  const orgao = document.getElementById('orgaoCarteira').value;
+  const cartao = a => {
+    const c = cursoById(a.cursoId);
+    return `<div class="cart frente">
+        <img src="${CART_LOGO}" class="logo" alt="">
+        <div class="foto"></div>
+        <div class="dados"><b>${esc(a.nome)}</b><span>Matrícula ${esc(a.matricula)}</span><span>${esc(c ? c.nome : '')}</span><span>Validade ${esc(validade)}</span></div>
+      </div>
+      <div class="cart verso">
+        <p>Carteirinha estudantil de uso pessoal e intransferível.</p>
+        <p>Emitida por ${esc(orgao)}.</p>
+      </div>`;
+  };
+  const w = window.open('', '_blank');
+  w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Carteirinhas</title>
+    <style>
+      @page { size: 86mm 54mm; margin: 0; }
+      body { margin:0; font-family: "Albert Sans", system-ui, sans-serif; }
+      .cart { width:86mm; height:54mm; box-sizing:border-box; padding:4mm; border:1px solid #ccc; page-break-after:always; position:relative; }
+      .frente { background:#0e3b3d; color:#fff; display:flex; gap:3mm; align-items:center; }
+      .verso { background:#fff; color:#142b2d; font-size:9pt; display:flex; flex-direction:column; justify-content:center; }
+      .logo { width:26mm; }
+      .foto { width:18mm; height:22mm; background:#c9a24a; border-radius:2mm; flex:none; }
+      .dados { display:flex; flex-direction:column; font-size:8.5pt; line-height:1.3; }
+      .dados b { font-size:10pt; color:#c9a24a; }
+    </style></head><body>
+    ${emitir.map(cartao).join('')}
+    <script>window.onload = () => window.print();<\/script></body></html>`);
+  w.document.close();
+  if (bloqueados.length) showMsg(`${bloqueados.length} aluno(s) sem pagamento ou isenção ficaram de fora.`);
+}
+
 // ---------- Eventos ----------
 document.addEventListener('click', async e => {
+  if (e.target.closest('#gerarCarteirinhas')) { gerarCarteirinhas(); return; }
   const nav = e.target.closest('[data-v]');
   if (nav) {
     view = nav.dataset.v;
@@ -627,6 +704,14 @@ document.addEventListener('change', e => {
   if (t.id === 'selAluno') { selAluno = t.value; render(); return; }
   if (t.dataset.etapa) {
     mudarEtapa(t.dataset.etapa, t.value).catch(() => showMsg('Não foi possível alterar a etapa.'));
+    return;
+  }
+  if (t.id === 'filtroCarteira') {
+    document.querySelectorAll('tr[data-curso]').forEach(tr => { tr.style.display = !t.value || tr.dataset.curso === t.value ? '' : 'none'; });
+    return;
+  }
+  if (t.dataset.carteira) {
+    gravar(() => acoes.setCarteirinha(t.dataset.carteira, t.checked));
     return;
   }
   if (t.id === 'filtroCurso') {
