@@ -56,8 +56,12 @@
           "rotulo": "livros publicados"
         },
         {
-          "valor": "200 mil+",
-          "rotulo": "seguidores no Instagram e no LinkedIn"
+          "valor": "167 mil",
+          "rotulo": "seguidores no Instagram"
+        },
+        {
+          "valor": "39 mil",
+          "rotulo": "seguidores no LinkedIn"
         }
       ],
       "itens": []
