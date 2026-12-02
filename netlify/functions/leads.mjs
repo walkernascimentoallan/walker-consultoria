@@ -2,13 +2,19 @@
 import { getStore } from "@netlify/blobs";
 
 const ETAPAS = ["novo", "contatado", "agendado", "proposta", "fechado", "perdido"];
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-headers": "authorization, content-type",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+};
 const json = (status, body) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json", "cache-control": "no-store" },
+    headers: { "content-type": "application/json", "cache-control": "no-store", ...CORS },
   });
 
 export default async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   const token = process.env.LEADS_TOKEN;
   const enviado = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token || enviado !== token) return json(401, { erro: "não autorizado" });
