@@ -538,7 +538,8 @@ document.getElementById('drAgain').addEventListener('click',()=>{f.reset();r.hid
                        'perguntas': [{'pergunta': q['pergunta'], 'opcoes': q['opcoes']} for q in c['perguntas']]}, fh, ensure_ascii=False)
     opts = ''.join(f'<option value="{e(c["id"])}">{e(c["titulo"])}</option>' for c in cursos_ativos)
     em_body = hero([(None, 'Certificados'), (None, 'Emitir certificado')], 'Emitir certificado',
-        'Terminou o curso? Use o mesmo e-mail e CPF da compra, responda a avaliação final e baixe o seu certificado na hora.') + f"""<section class="band"><div class="wrap em-wrap">
+        'Terminou o curso? Use o mesmo e-mail e CPF da compra, responda a avaliação final e baixe o seu certificado na hora.') + f"""<section class="band"><div class="wrap em-wrap"><style>.em-layout{{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:36px;align-items:start}}.em-prev{{position:sticky;top:96px}}.em-prev-selo{{display:inline-block;margin:0 0 12px;padding:4px 10px;border-radius:999px;background:#c6a25a22;color:#8a6a1e;font-size:12px;letter-spacing:.08em;font-weight:700}}.em-prev .cert-sheet{{margin:0;box-shadow:0 12px 30px rgba(14,59,61,.16)}}.em-prev .cv-actions{{display:none}}.em-prev-nota{{font-size:13px;margin-top:10px}}@media(max-width:900px){{.em-layout{{grid-template-columns:1fr}}.em-prev{{position:static}}}}</style>
+<div class="em-layout"><div class="em-col">
 <div class="em-stats" id="em-stats" hidden><div><b id="st-total">0</b><span>certificados emitidos</span></div><div class="em-rank"><span>Cursos mais procurados</span><ol id="st-rank"></ol></div></div>
 <ol class="em-steps" aria-label="Etapas"><li class="on">Seus dados</li><li>Avaliação final</li><li>Certificado</li></ol>
 <form id="em" class="em-form" novalidate>
@@ -552,8 +553,9 @@ document.getElementById('drAgain').addEventListener('click',()=>{f.reset();r.hid
 <fieldset id="em-2" hidden><legend class="em-leg">Avaliação final</legend><p class="soft" id="em-info"></p><div id="em-qs"></div>
 <div class="btns"><button class="btn em-back" type="button" id="em-back">Voltar</button><button class="btn gold" type="submit">Enviar respostas e emitir</button></div></fieldset>
 <div id="em-msg" class="cv-res" aria-live="polite"></div></form>
-<div id="cv-doc"></div></div></section>
-<script src="/qrcode.js"></script><script src="/cert-render.js"></script><script>
+<div id="cv-doc"></div></div>
+<aside class="em-prev"><span class="em-prev-selo">MODELO ILUSTRATIVO</span><div id="em-prev"></div><p class="soft em-prev-nota">Assim fica o seu certificado. O certificado emitido traz o número de registro e o código de verificação do seu caso.</p></aside></div></div></section>
+<script src="/qrcode.js"></script><script src="/cert-render.js"></script><script>(()=>{{const f=document.getElementById('em'),P=document.getElementById('em-prev');const amostra=()=>{{const c=f.curso.options[f.curso.selectedIndex];CR.render({{nome:(f.nome.value||'').trim()||'Seu nome aqui',cpf:'',curso:c?c.textContent:'',carga:'—',data:new Date().toISOString().slice(0,10),ementa:'',conteudo:[],numero:'MODELO',codigo:'—'}},P);P.querySelectorAll('.cb-qr').forEach(n=>n.innerHTML='')}};f.nome.addEventListener('input',amostra);f.curso.addEventListener('change',amostra);amostra()}})();</script><script>
 (()=>{{const f=document.getElementById('em'),M=document.getElementById('em-msg'),S=[...document.querySelectorAll('.em-steps li')];let Q=null;fetch('/api/certificado?stats=1',{{cache:'no-store'}}).then(r=>r.json()).then(st=>{{const N={{}};[...f.curso.options].forEach(o=>N[o.value]=o.textContent);const L=Object.entries(st.cursos||{{}}).map(([k,v])=>[N[k]||k,(v.alunos||0)+(v.emitidos||0),v.emitidos||0]).sort((a,b)=>b[1]-a[1]).slice(0,3);document.getElementById('st-total').textContent=(st.total||0).toLocaleString('pt-BR');document.getElementById('st-rank').innerHTML=L.map(r=>`<li>${{CR.x(r[0])}} <small>${{r[2]}} certificados</small></li>`).join('');document.getElementById('em-stats').hidden=false}}).catch(()=>{{}});
 
 const step=i=>S.forEach((l,k)=>l.classList.toggle('on',k<=i));const msg=(t,ok)=>{{M.className='cv-res '+(ok?'ok':'err');M.innerHTML=t}};
