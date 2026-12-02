@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verificar histórico · Walker Consultoria Educacional</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  body { margin:0; font-family:"Albert Sans", system-ui, sans-serif; color:#142b2d; background:#f4f4f4; }
+  header { background:#fff; border-bottom:3px solid #c9a24a; padding:14px 20px; }
+  header img { height:40px; }
+  main { max-width:620px; margin:32px auto; background:#fff; border:1px solid #ddd; border-radius:10px; padding:24px; }
+  h1 { font-size:20px; color:#0e3b3d; margin:0 0 12px; }
+  label { display:block; font-size:14px; margin-bottom:12px; }
+  input { width:100%; padding:10px; font-size:16px; border:1px solid #ccc; border-radius:6px; text-transform:uppercase; }
+  button { background:#0e3b3d; color:#fff; border:0; padding:10px 16px; border-radius:6px; font-size:15px; cursor:pointer; }
+  .resultado { margin-top:18px; padding:14px; border-radius:8px; font-size:15px; }
+  .ok { background:#f6efdc; border:1px solid #c9a24a; }
+  .nok { background:#fbeaea; border:1px solid #d99; }
+</style>
+</head>
+<body>
+<header><img src="../marca-walker-nome.svg" alt="Walker Consultoria Educacional"></header>
+<main>
+  <h1>Verificar histórico acadêmico</h1>
+  <p>Digite o código de verificação impresso no final do histórico.</p>
+  <form id="form">
+    <label>Código de verificação<input id="codigo" maxlength="24" required autocomplete="off"></label>
+    <button type="submit">Verificar</button>
+  </form>
+  <div id="resultado"></div>
+</main>
+<script>
+document.getElementById('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const codigo = document.getElementById('codigo').value.trim().toUpperCase();
+  const box = document.getElementById('resultado');
+  box.innerHTML = '';
+  try {
+    const r = await fetch('/api/verificar?codigo=' + encodeURIComponent(codigo));
+    const d = await r.json();
+    const div = document.createElement('div');
+    if (r.ok && d.valido) {
+      div.className = 'resultado ok';
+      div.innerHTML = '<b>Histórico válido.</b><br>Aluno: ' + d.nome + '<br>Matrícula: ' + d.matricula + '<br>Curso: ' + d.curso + '<br>Emitido em: ' + new Date(d.emitidoEm).toLocaleDateString('pt-BR');
+    } else {
+      div.className = 'resultado nok';
+      div.textContent = 'Código não encontrado. Confira os caracteres ou procure a secretaria.';
+    }
+    box.appendChild(div);
+  } catch (err) {
+    box.innerHTML = '<div class="resultado nok">Não foi possível verificar agora. Tente novamente.</div>';
+  }
+});
+</script>
+</body>
+</html>

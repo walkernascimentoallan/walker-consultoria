@@ -225,6 +225,9 @@ const acoes = {
   async setSituacaoFinanceira(id, situacao) {
     await patchDoc('alunos', id, { situacaoFinanceira: situacao });
   },
+  async setNotaMatricula(id, nota) {
+    await patchDoc('matriculas', id, { nota });
+  },
   async setOcorrencias(id, lista) {
     await patchDoc('alunos', id, { ocorrencias: lista });
   },
@@ -696,8 +699,8 @@ function renderHistorico() {
     <div class="card">
       <h2>Histórico acadêmico</h2>
       <table>
-        <tr><th>Disciplina</th><th>Período letivo</th><th>Carga horária</th><th>Situação</th></tr>
-        ${mats.map(m => { const d = discById(m.disciplinaId); return `<tr><td>${esc(d ? d.nome : '(removida)')}</td><td>${esc(m.periodoLetivo || '—')}</td><td>${esc(d ? d.ch : '—')} h</td><td>${esc(m.situacao)}</td></tr>`; }).join('') || '<tr><td colspan="4" class="muted">Sem matrículas.</td></tr>'}
+        <tr><th>Disciplina</th><th>Período letivo</th><th>Carga horária</th><th>Nota final</th><th>Situação</th></tr>
+        ${mats.map(m => { const d = discById(m.disciplinaId); return `<tr><td>${esc(d ? d.nome : '(removida)')}</td><td>${esc(m.periodoLetivo || '—')}</td><td>${esc(d ? d.ch : '—')} h</td><td><input type="number" min="0" max="10" step="0.1" data-nota="${m.id}" value="${m.nota ?? ''}" style="width:80px"></td><td>${esc(m.situacao)}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">Sem matrículas.</td></tr>'}
       </table>
       <div class="row" style="margin-top:12px">
         <button class="primary" id="gerarHistorico">Gerar histórico em PDF</button>
@@ -706,16 +709,24 @@ function renderHistorico() {
     </div>`;
 }
 
-function gerarHistorico() {
+async function gerarHistorico() {
   const a = alunoById(selAluno);
   const curso = cursoById(a.cursoId);
   const mats = state.matriculas.filter(m => m.alunoId === a.id);
   const hoje = new Date().toLocaleDateString('pt-BR');
-  const codigo = codigoVerificacao(a.matricula + '|' + hoje);
-  const linhas = mats.map(m => {
+  const codigo = codigoVerificacao(a.matricula + '|' + hoje + '|' + Date.now());
+  const linhasDados = mats.map(m => {
     const d = discById(m.disciplinaId);
-    return `<tr><td>${esc(d ? d.nome : '(removida)')}</td><td>${esc(m.periodoLetivo || '—')}</td><td>${esc(d ? d.ch : '—')} h</td><td>${esc(m.situacao)}</td></tr>`;
-  }).join('');
+    return { disciplina: d ? d.nome : '(removida)', periodo: m.periodoLetivo || '—', ch: d ? d.ch : '—', nota: m.nota ?? '—', situacao: m.situacao };
+  });
+  try {
+    const r = await fetch('/api/verificar', {
+      method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ codigo, nome: a.nome, matricula: a.matricula, curso: curso ? curso.nome : '' }),
+    });
+    if (!r.ok) { showMsg('Não foi possível registrar a emissão. O histórico não foi gerado.'); return; }
+  } catch (e) { showMsg('Sem conexão para registrar a emissão.'); return; }
+  const linhas = linhasDados.map(l => `<tr><td>${esc(l.disciplina)}</td><td>${esc(l.periodo)}</td><td>${esc(l.ch)} h</td><td>${esc(l.nota)}</td><td>${esc(l.situacao)}</td></tr>`).join('');
   const w = window.open('', '_blank');
   w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Histórico ${esc(a.matricula)}</title>
     <style>
@@ -731,8 +742,8 @@ function gerarHistorico() {
     <header><img src="${CART_LOGO}" alt="Walker Consultoria Educacional"><b>Histórico acadêmico</b></header>
     <h1>${esc(a.nome)}</h1>
     <p>Matrícula ${esc(a.matricula)} · ${esc(curso ? curso.nome : '')} · ${esc(curso ? curso.nivel : '')} · Situação: ${esc(a.status)}</p>
-    <table><tr><th>Disciplina</th><th>Período letivo</th><th>Carga horária</th><th>Situação</th></tr>${linhas || '<tr><td colspan="4">Sem registros.</td></tr>'}</table>
-    <p class="rodape">Emitido em ${esc(hoje)}. Código de verificação: ${codigo}.</p>
+    <table><tr><th>Disciplina</th><th>Período letivo</th><th>Carga horária</th><th>Nota final</th><th>Situação</th></tr>${linhas || '<tr><td colspan="5">Sem registros.</td></tr>'}</table>
+    <p class="rodape">Emitido em ${esc(hoje)}. Código de verificação: <b>${codigo}</b>. Confira em ${esc(location.origin)}/verificar/</p>
     <script>window.onload = () => window.print();<\/script></body></html>`);
   w.document.close();
 }
@@ -825,6 +836,11 @@ document.addEventListener('change', e => {
   }
   if (t.id === 'filtroCarteira') {
     document.querySelectorAll('tr[data-curso]').forEach(tr => { tr.style.display = !t.value || tr.dataset.curso === t.value ? '' : 'none'; });
+    return;
+  }
+  if (t.dataset.nota) {
+    const nota = t.value === '' ? null : Number(t.value);
+    gravar(() => acoes.setNotaMatricula(t.dataset.nota, nota));
     return;
   }
   if (t.dataset.carteira) {
