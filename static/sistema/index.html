@@ -109,11 +109,10 @@ window.claude = {
 
 async function pedir(metodo, url, corpo) {
   const u = netlifyIdentity.currentUser();
-  if (!u) { const e = new Error('sessão expirada'); e.code = 'revoked'; throw e; }
-  const token = await u.jwt();
+  const token = u ? await u.jwt() : '';
   const r = await fetch(url, {
     method: metodo,
-    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    headers: Object.assign({ 'content-type': 'application/json' }, token ? { authorization: 'Bearer ' + token } : {}),
     body: corpo ? JSON.stringify(corpo) : undefined
   });
   const d = await r.json().catch(() => ({}));
@@ -720,11 +719,14 @@ document.addEventListener('submit', e => {
     try { localStorage.setItem('tema', html.dataset.theme); } catch (e) {}
     sync();
   });
-  document.getElementById('sair').addEventListener('click', () => { netlifyIdentity.logout(); location.href = '/acesso/'; });
+  document.getElementById('sair').addEventListener('click', () => { fetch('/api/acesso-temp', { method: 'DELETE' }).finally(() => { netlifyIdentity.logout(); location.href = '/acesso/'; }); });
 })();
 
-netlifyIdentity.on('init', u => {
-  if (!u) { location.href = '/acesso/'; return; }
+async function temSessaoTemp() {
+  try { const r = await fetch('/api/acesso-temp', { cache: 'no-store' }); return (await r.json()).ok === true; } catch (e) { return false; }
+}
+netlifyIdentity.on('init', async u => {
+  if (!u && !(await temSessaoTemp())) { location.href = '/acesso/'; return; }
   iniciar();
 });
 netlifyIdentity.init();

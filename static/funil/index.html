@@ -321,10 +321,13 @@ function exportarCsv() {
   a.click();
 }
 
-netlifyIdentity.on('init', u => { if (u) carregar(); else location.href = '/acesso/'; });
+async function temSessaoTemp() {
+  try { const r = await fetch('/api/acesso-temp', { cache: 'no-store' }); return (await r.json()).ok === true; } catch (e) { return false; }
+}
+netlifyIdentity.on('init', async u => { if (u || (await temSessaoTemp())) carregar(); else location.href = '/acesso/'; });
 netlifyIdentity.init();
 document.getElementById('btnAtualizar').addEventListener('click', carregar);
-document.getElementById('btnSair').addEventListener('click', () => { netlifyIdentity.logout(); location.href = '/acesso/'; });
+document.getElementById('btnSair').addEventListener('click', () => { fetch('/api/acesso-temp', { method: 'DELETE' }).finally(() => { netlifyIdentity.logout(); location.href = '/acesso/'; }); });
 document.getElementById('btnCsv').addEventListener('click', exportarCsv);
 document.getElementById('busca').addEventListener('input', desenharTabela);
 document.getElementById('filtroEtapa').addEventListener('change', desenharTabela);
