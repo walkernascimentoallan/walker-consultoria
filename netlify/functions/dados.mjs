@@ -12,7 +12,7 @@ const PERFIS = ["admin", "secretaria", "coordenacao"];
 const SITUACOES = ["Cursando", "Aprovado", "Reprovado", "Progressão Parcial", "Concluído"];
 const STATUS_ALUNO = ["Ativo", "Trancado", "Concluído", "Desligado"];
 const NIVEIS = ["Graduação", "Pós-graduação", "Curso livre"];
-const COLS = ["cursos", "alunos", "matriculas", "config"];
+const COLS = ["cursos", "alunos", "matriculas", "materiais", "config"];
 
 const json = (status, corpo) =>
   new Response(JSON.stringify(corpo), {
@@ -31,7 +31,7 @@ const ok = (valor, min, max) => typeof valor === "string" && texto(valor, max).l
 
 async function lerTudo(s) {
   const out = {};
-  for (const col of ["cursos", "alunos", "matriculas"]) {
+  for (const col of ["cursos", "alunos", "matriculas", "materiais"]) {
     const { blobs } = await s.list({ prefix: col + "/" });
     out[col] = await Promise.all(
       blobs.map(async (b) => ({ ...(await s.get(b.key, { type: "json" })), id: b.key.slice(col.length + 1) }))

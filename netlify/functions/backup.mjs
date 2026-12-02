@@ -4,7 +4,7 @@ import { getStore } from "@netlify/blobs";
 export default async () => {
   const origem = getStore({ name: "sistema", consistency: "strong" });
   const estado = { cursos: [], alunos: [], matriculas: [], config: null };
-  for (const col of ["cursos", "alunos", "matriculas"]) {
+  for (const col of ["cursos", "alunos", "matriculas", "materiais"]) {
     const { blobs } = await origem.list({ prefix: col + "/" });
     estado[col] = await Promise.all(blobs.map(async (b) => ({ id: b.key.slice(col.length + 1), ...(await origem.get(b.key, { type: "json" })) })));
   }
