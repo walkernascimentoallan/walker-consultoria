@@ -604,7 +604,7 @@ function gerarCarteirinhas() {
   const cartao = a => {
     const c = cursoById(a.cursoId);
     return `<div class="cart frente">
-        <img src="${CART_LOGO}" class="logo" alt="">
+        <img src="${location.origin}/${CART_LOGO}" class="logo" alt="">
         <div class="foto"></div>
         <div class="dados"><b>${esc(a.nome)}</b><span>Matrícula ${esc(a.matricula)}</span><span>${esc(c ? c.nome : '')}</span><span>Validade ${esc(validade)}</span></div>
       </div>
@@ -732,15 +732,16 @@ async function gerarHistorico() {
   w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Histórico ${esc(a.matricula)}</title>
     <style>
       body { font-family: "Albert Sans", system-ui, sans-serif; color:#142b2d; margin:24px; font-size:11pt; }
-      header { display:flex; justify-content:space-between; align-items:center; border-bottom:3px solid #c9a24a; padding-bottom:8px; }
-      header img { height:40px; }
+      header { display:flex; justify-content:space-between; align-items:center; border-bottom:3px solid #c9a24a; padding-bottom:10px; }
+      header img { height:44px; }
+      header b { color:#0e3b3d; font-size:12pt; letter-spacing:.02em; }
       h1 { font-size:15pt; color:#0e3b3d; margin:16px 0 8px; }
       table { width:100%; border-collapse:collapse; margin-top:8px; }
       th, td { text-align:left; padding:6px 8px; border-bottom:1px solid #ddd; }
       th { background:#f4f4f4; }
       .rodape { margin-top:24px; font-size:9pt; color:#555; }
     </style></head><body>
-    <header><img src="${CART_LOGO}" alt="Walker Consultoria Educacional"><b>Histórico acadêmico</b></header>
+    <header><img src="${location.origin}/${CART_LOGO}" alt="Walker Consultoria Educacional"><b>Histórico acadêmico</b></header>
     <h1>${esc(a.nome)}</h1>
     <p>Matrícula ${esc(a.matricula)} · ${esc(curso ? curso.nome : '')} · ${esc(curso ? curso.nivel : '')} · Situação: ${esc(a.status)}</p>
     <table><tr><th>Disciplina</th><th>Período letivo</th><th>Carga horária</th><th>Nota final</th><th>Situação</th></tr>${linhas || '<tr><td colspan="5">Sem registros.</td></tr>'}</table>
