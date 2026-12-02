@@ -153,7 +153,7 @@ def page(fname, title, desc, body, active=None, tail='', head='', noindex=False)
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
-<script>try{{var t=localStorage.getItem("tema");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}}catch(e){{}}</script>
+<script>try{{var t=localStorage.getItem("tema");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}}catch(e){{}}(function(){{var h=location.hash;if(/(invite|recovery)_token=/.test(h)&&location.pathname.indexOf("/acesso")!==0)location.replace("/acesso/"+h)}})();</script>
 <link rel="stylesheet" href="/style.css">
 {head}
 </head>
