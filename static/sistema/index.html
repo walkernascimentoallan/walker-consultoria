@@ -710,6 +710,8 @@ function renderHistorico() {
 }
 
 async function gerarHistorico() {
+  // A janela é aberta logo no clique, senão o navegador bloqueia o pop-up.
+  const w = window.open('', '_blank');
   const a = alunoById(selAluno);
   const curso = cursoById(a.cursoId);
   const mats = state.matriculas.filter(m => m.alunoId === a.id);
@@ -724,10 +726,9 @@ async function gerarHistorico() {
       method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ codigo, nome: a.nome, matricula: a.matricula, curso: curso ? curso.nome : '' }),
     });
-    if (!r.ok) { showMsg('Não foi possível registrar a emissão. O histórico não foi gerado.'); return; }
-  } catch (e) { showMsg('Sem conexão para registrar a emissão.'); return; }
+    if (!r.ok) { if (w) w.close(); showMsg('Não foi possível registrar a emissão. O histórico não foi gerado.'); return; }
+  } catch (e) { if (w) w.close(); showMsg('Sem conexão para registrar a emissão.'); return; }
   const linhas = linhasDados.map(l => `<tr><td>${esc(l.disciplina)}</td><td>${esc(l.periodo)}</td><td>${esc(l.ch)} h</td><td>${esc(l.nota)}</td><td>${esc(l.situacao)}</td></tr>`).join('');
-  const w = window.open('', '_blank');
   w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Histórico ${esc(a.matricula)}</title>
     <style>
       body { font-family: "Albert Sans", system-ui, sans-serif; color:#142b2d; margin:24px; font-size:11pt; }
