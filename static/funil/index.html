@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Funil de leads</title>
+<style>
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f6f7f9;color:#1d2330;font-size:14px}
+header{background:#0e3b3d;color:#fff;padding:14px 20px}
+header h1{font-size:18px;margin:0}
+main{padding:20px;max-width:1100px;margin:0 auto}
+.card{background:#fff;border:1px solid #e3e6eb;border-radius:10px;padding:16px;margin-bottom:16px}
+h2{font-size:16px;margin:0 0 12px}
+input,select{padding:8px;border:1px solid #cfd4dc;border-radius:6px;font-size:14px;color:#1d2330;background:#fff}
+button{background:#0e3b3d;color:#fff;border:0;padding:9px 14px;border-radius:6px;cursor:pointer}
+button.ghost{background:#fff;color:#1d2330;border:1px solid #cfd4dc}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px;border-bottom:1px solid #e3e6eb;vertical-align:middle}
+th{font-size:12px;color:#6b7280}
+.muted{color:#6b7280;font-size:13px}
+.alert{background:#fef3c7;color:#92400e;padding:10px;border-radius:8px;margin-bottom:12px}
+.bar{display:flex;align-items:center;gap:8px;margin:6px 0}
+.bar span{width:100px}
+.bar .trilha{flex:1;background:#eef1f4;border-radius:6px;overflow:hidden}
+.bar .preench{height:14px;background:#0e3b3d}
+.bar b{width:30px;text-align:right}
+</style>
+</head>
+<body>
+<header><h1>Funil de leads</h1></header>
+<main>
+  <div id="aviso"></div>
+  <div class="card" id="login">
+    <h2>Entrar</h2>
+    <form id="fToken" class="row" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+      <label style="display:flex;flex-direction:column;font-size:12px;color:#6b7280">Senha do funil
+        <input id="token" type="password" autocomplete="off" required>
+      </label>
+      <button>Carregar</button>
+    </form>
+    <p class="muted">Digite a senha configurada como LEADS_TOKEN no Netlify.</p>
+  </div>
+  <div id="conteudo"></div>
+</main>
+<script>
+const ETAPAS = ['novo','contatado','agendado','proposta','fechado','perdido'];
+let senha = '';
+let leads = [];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const aviso = t => { document.getElementById('aviso').innerHTML = t ? '<div class="alert">' + esc(t) + '</div>' : ''; };
+
+async function chamar(metodo, corpo) {
+  const r = await fetch('/api/leads', {
+    method: metodo,
+    headers: { 'authorization': 'Bearer ' + senha, 'content-type': 'application/json' },
+    body: corpo ? JSON.stringify(corpo) : undefined
+  });
+  let dados = {};
+  try { dados = await r.json(); } catch (e) {}
+  if (r.status === 401) throw new Error('Senha incorreta. Confira se é a mesma configurada no Netlify.');
+  if (!r.ok) throw new Error('Erro ' + r.status + ': ' + (dados.erro || 'falha ao falar com o servidor'));
+  return dados;
+}
+
+async function carregar() {
+  aviso('Carregando...');
+  try {
+    const d = await chamar('GET');
+    leads = d.leads || [];
+    aviso('');
+    document.getElementById('login').style.display = 'none';
+    desenhar();
+  } catch (e) {
+    aviso(e.message);
+  }
+}
+
+function desenhar() {
+  const cont = {};
+  ETAPAS.forEach(e => cont[e] = 0);
+  leads.forEach(l => { cont[l.etapa] = (cont[l.etapa] || 0) + 1; });
+  const total = leads.length || 1;
+  const barras = ETAPAS.map(e => `<div class="bar"><span>${e}</span><div class="trilha"><div class="preench" style="width:${Math.round(cont[e] / total * 100)}%"></div></div><b>${cont[e]}</b></div>`).join('');
+  const idx = e => ETAPAS.indexOf(e);
+  const alcancou = n => leads.filter(l => idx(l.etapa) >= idx(n) && l.etapa !== 'perdido').length;
+  const pares = [['novo','contatado'],['contatado','agendado'],['agendado','proposta'],['proposta','fechado']];
+  const conv = pares.map(([a, b]) => { const base = alcancou(a); const v = alcancou(b); return `<div class="muted">${a} → ${b}: <b>${base ? Math.round(v / base * 100) : 0}%</b> (${v} de ${base})</div>`; }).join('');
+  const origens = {};
+  leads.forEach(l => { const o = l.origem || 'sem origem'; origens[o] = (origens[o] || 0) + 1; });
+  const orig = Object.entries(origens).sort((a, b) => b[1] - a[1]).map(([o, n]) => `<tr><td>${esc(o)}</td><td><b>${n}</b></td></tr>`).join('');
+  const linhas = leads.map(l => `<tr>
+    <td>${esc((l.criado_em || '').slice(0, 10))}</td><td>${esc(l.nome)}</td><td>${esc(l.email)}</td>
+    <td>${esc(l.whatsapp)}</td><td>${esc(l.instituicao)}</td><td>${esc(l.nota)}</td><td>${esc(l.origem)}</td>
+    <td><select data-id="${esc(l.id)}">${ETAPAS.map(s => `<option ${s === l.etapa ? 'selected' : ''}>${s}</option>`).join('')}</select></td></tr>`).join('');
+  document.getElementById('conteudo').innerHTML = `
+    <div class="card"><h2>Etapas do funil (${leads.length} leads)</h2>${barras}</div>
+    <div class="card"><h2>Conversão entre etapas</h2>${conv}</div>
+    <div class="card"><h2>Leads por origem</h2><table>${orig || '<tr><td class="muted">Sem dados.</td></tr>'}</table></div>
+    <div class="card"><h2>Leads</h2><table>
+      <tr><th>Data</th><th>Nome</th><th>E-mail</th><th>WhatsApp</th><th>Instituição</th><th>Nota</th><th>Origem</th><th>Etapa</th></tr>
+      ${linhas || '<tr><td colspan="8" class="muted">Nenhum lead ainda.</td></tr>'}
+    </table></div>`;
+}
+
+document.getElementById('fToken').addEventListener('submit', e => {
+  e.preventDefault();
+  senha = document.getElementById('token').value.trim();
+  carregar();
+});
+
+document.addEventListener('change', async e => {
+  const id = e.target.dataset && e.target.dataset.id;
+  if (!id) return;
+  try {
+    await chamar('POST', { id, etapa: e.target.value });
+    const l = leads.find(x => x.id === id);
+    if (l) l.etapa = e.target.value;
+    aviso('Etapa atualizada.');
+    desenhar();
+  } catch (err) {
+    aviso(err.message);
+  }
+});
+</script>
+</body>
+</html>
