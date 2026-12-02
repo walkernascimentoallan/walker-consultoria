@@ -144,8 +144,9 @@ const somenteDigitos = v => String(v || '').replace(/\D/g, '');
 const formatarCpf = v => { const d = somenteDigitos(v).padEnd(11, '').slice(0, 11); return d.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1-$2'); };
 const cpfValido = v => { const d = somenteDigitos(v); return d.length === 11 && !/^(\d)\1{10}$/.test(d); };
 // Próximo RA: maior RA já emitido + 1 (RA de aluno excluído não é reaproveitado enquanto houver número maior)
+// Contador permanente em config/geral (ultimoRa): nunca reaproveita um RA, mesmo se o aluno for excluído
 function proximoRa() {
-  const maior = Math.max(0, ...state.alunos.map(a => parseInt(a.ra || a.matricula, 10) || 0));
+  const maior = Math.max(state.config.ultimoRa || 0, ...state.alunos.map(a => parseInt(a.ra || a.matricula, 10) || 0));
   return String(maior + 1).padStart(8, '0');
 }
 const identidadeAluno = a => `RA ${a.ra || a.matricula} · ${a.nome} · CPF ${formatarCpf(a.cpf || '')}`;
@@ -233,6 +234,7 @@ const acoes = {
     // RA: sequencial pela ordem de matrícula, nunca alterado. Identidade = RA + nome + CPF.
     const ra = proximoRa();
     await saveDoc('alunos', uid(), { ...dados, ra, matricula: ra, cpf: somenteDigitos(dados.cpf), status: 'Ativo' });
+    await store.doc(CONFIG_PATH).set({ maxProgressao: state.config.maxProgressao, ultimoRa: Number(ra) });
   },
   async setSituacaoFinanceira(id, situacao) {
     await patchDoc('alunos', id, { situacaoFinanceira: situacao });
@@ -266,7 +268,7 @@ const acoes = {
     await removeDoc('matriculas', id);
   },
   async saveCfg(max) {
-    await store.doc(CONFIG_PATH).set({ maxProgressao: max });
+    await store.doc(CONFIG_PATH).set({ maxProgressao: max, ultimoRa: state.config.ultimoRa || 0 });
   }
 };
 
@@ -1018,7 +1020,7 @@ document.addEventListener('submit', e => {
           await store.collection(col).doc(r.id).set(semId(r));
         }
       }
-      if (novo.config) await store.doc(CONFIG_PATH).set({ maxProgressao: Number(novo.config.maxProgressao) || 0 });
+      if (novo.config) await store.doc(CONFIG_PATH).set({ maxProgressao: Number(novo.config.maxProgressao) || 0, ultimoRa: state.config.ultimoRa || 0 });
     });
   }
 });
