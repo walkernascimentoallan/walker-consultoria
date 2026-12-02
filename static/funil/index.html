@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Funil de leads · Walker Consultoria</title>
+<script>try{var t=localStorage.getItem("tema");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
 :root{--brand:#0e3b3d;--brand2:#14595c;--gold:#c9a24a;--ink:#1d2330;--muted:#6b7280;--line:#e3e6eb;--bg:#f4f6f8;--ok:#15803d;--bad:#b91c1c}
 *{box-sizing:border-box}
@@ -56,12 +57,33 @@ th{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;le
 select.etapa{min-width:130px}
 .legenda{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
 .legenda i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:middle}
+
+/* modo noturno (mesma chave "tema" do site) */
+:root[data-theme=dark]{color-scheme:dark;--bg:#081f20;--ink:#e6efee;--muted:#a6bdbb;--line:#2a4a4b}
+:root[data-theme=dark] body{background:#081f20;color:#e6efee}
+:root[data-theme=dark] header{background:#0b2627;border-bottom:1px solid #2a4a4b}
+:root[data-theme=dark] .card,:root[data-theme=dark] .kpi{background:#0b2627;border-color:#2a4a4b}
+:root[data-theme=dark] .kpi b,:root[data-theme=dark] .conv b{color:#d9b866}
+:root[data-theme=dark] .conv div{background:#081f20;border-color:#2a4a4b}
+:root[data-theme=dark] input,:root[data-theme=dark] select{background:#081f20;color:#e6efee;border-color:#2a4a4b}
+:root[data-theme=dark] button.ghost{background:transparent;color:#e6efee;border-color:#2a4a4b}
+:root[data-theme=dark] .bar .trilha,:root[data-theme=dark] .origem .trilha{background:#16302f}
+:root[data-theme=dark] .alert{background:#3a2f12;color:#f3d98a}
+:root[data-theme=dark] .alert.ok{background:#12362a;color:#bfe8cd}
+:root[data-theme=dark] .alert.err{background:#3a1715;color:#ffc9c3}
+:root[data-theme=dark] .pill{background:#16302f;color:#e6efee}
+:root[data-theme=dark] th,:root[data-theme=dark] td{border-color:#2a4a4b}
+.theme-btn{background:transparent;border:1px solid rgba(255,255,255,.4);color:#fff;width:36px;height:36px;border-radius:999px;cursor:pointer;display:grid;place-items:center;padding:0}
+.theme-btn svg{width:17px;height:17px}
+.theme-btn .ic-sun{display:none}
+:root[data-theme=dark] .theme-btn .ic-sun{display:block}
+:root[data-theme=dark] .theme-btn .ic-moon{display:none}
 </style>
 </head>
 <body>
 <header>
   <div><h1>Funil de leads</h1><small>Walker Consultoria Educacional · atualizado em <span id="atualizado">—</span></small></div>
-  <div id="acoes" style="display:none;gap:8px;display:flex"><button class="ghost" id="btnAtualizar" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.4)">Atualizar</button><button class="ghost" id="btnSair" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.4)">Sair</button></div>
+  <button class="theme-btn" id="tema" type="button" aria-label="Ativar modo noturno" title="Modo noturno"><svg class="ic-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="currentColor"/></svg><svg class="ic-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><div id="acoes" style="display:none;gap:8px;display:flex"><button class="ghost" id="btnAtualizar" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.4)">Atualizar</button><button class="ghost" id="btnSair" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.4)">Sair</button></div>
 </header>
 <main>
   <div id="aviso"></div>
@@ -322,6 +344,9 @@ document.addEventListener('change', async e => {
     aviso(err.message, 'err');
   }
 });
+
+// modo claro/noturno
+(()=>{const h=document.documentElement,tb=document.getElementById('tema');const sync=()=>{const d=h.dataset.theme==='dark';tb.setAttribute('aria-label',d?'Ativar modo claro':'Ativar modo noturno');tb.title=d?'Modo claro':'Modo noturno'};sync();tb.addEventListener('click',()=>{h.dataset.theme=h.dataset.theme==='dark'?'light':'dark';try{localStorage.setItem('tema',h.dataset.theme)}catch(e){}sync()})})();
 </script>
 </body>
 </html>
