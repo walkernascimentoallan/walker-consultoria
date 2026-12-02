@@ -13,11 +13,14 @@ const json = (status, body) =>
     headers: { "content-type": "application/json", "cache-control": "no-store", ...CORS },
   });
 
-export default async (req) => {
+export default async (req, context) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   const token = process.env.LEADS_TOKEN;
   const enviado = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!token || enviado !== token) return json(401, { erro: "não autorizado" });
+  const porToken = !!token && enviado === token;
+  const perfis = (context.clientContext && context.clientContext.user && context.clientContext.user.app_metadata && context.clientContext.user.app_metadata.roles) || [];
+  const porLogin = perfis.some(p => ["admin", "secretaria", "coordenacao"].includes(p));
+  if (!porToken && !porLogin) return json(401, { erro: "não autorizado" });
 
   const s = getStore({ name: "leads", consistency: "strong" });
 

@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Gestão Acadêmica · Walker Consultoria Educacional</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script>try{var t=localStorage.getItem("tema");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch(e){}</script>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1d2330;--muted:#6b7280;--line:#e3e6eb;--brand:#0e3b3d;--gold:#c9a24a;--warn:#92400e;--bad:#b91c1c}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Albert Sans",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+header{background:var(--brand);color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+header h1{font-size:18px;margin:0}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.35);padding:7px 12px;border-radius:6px;cursor:pointer}
+nav button.on{background:var(--gold);border-color:var(--gold);color:#1d2330}
+.topo{display:flex;gap:8px;align-items:center}
+.topo button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.35);padding:7px 12px;border-radius:6px;cursor:pointer}
+.theme-btn{width:36px;height:36px;padding:0!important;border-radius:999px!important;display:grid;place-items:center}
+.theme-btn svg{width:17px;height:17px}
+.theme-btn .ic-sun{display:none}
+:root[data-theme=dark] .theme-btn .ic-sun{display:block}
+:root[data-theme=dark] .theme-btn .ic-moon{display:none}
+main{padding:20px;max-width:1100px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+h2{font-size:16px;margin:0 0 12px}
+form.row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:4px}
+input,select,textarea{padding:8px;border:1px solid #cfd4dc;border-radius:6px;font-size:14px;min-width:150px;background:#fff;color:#1d2330}
+button.primary{background:var(--brand);color:#fff;border:0;padding:9px 14px;border-radius:6px;cursor:pointer}
+button.primary:disabled{opacity:.5;cursor:default}
+button.ghost{background:#fff;border:1px solid #cfd4dc;padding:7px 10px;border-radius:6px;cursor:pointer}
+button.danger{background:#fff;color:var(--bad);border:1px solid #f1c0c0;padding:6px 9px;border-radius:6px;cursor:pointer}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:12px;color:var(--muted);font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.stat b{display:block;font-size:24px}
+.stat span{font-size:12px;color:var(--muted)}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;background:#eef1f4;margin-left:4px}
+.tag.warn{background:#fef3c7;color:var(--warn)}
+.alert{background:#fef3c7;color:var(--warn);padding:10px;border-radius:8px;margin-bottom:8px}
+.muted{color:var(--muted);font-size:13px}
+.toolbar{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+@media(max-width:600px){input,select,textarea{min-width:0;width:100%}label{width:100%}}
+/* modo noturno (mesma chave "tema" do site) */
+:root[data-theme=dark]{color-scheme:dark}
+:root[data-theme=dark] body{background:#081f20;color:#e6efee}
+:root[data-theme=dark] header{background:#0b2627;border-bottom:1px solid #2a4a4b}
+:root[data-theme=dark] .card,:root[data-theme=dark] .stat{background:#0b2627;border-color:#2a4a4b}
+:root[data-theme=dark] input,:root[data-theme=dark] select,:root[data-theme=dark] textarea{background:#081f20;color:#e6efee;border-color:#2a4a4b}
+:root[data-theme=dark] button.ghost{background:transparent;color:#e6efee;border-color:#2a4a4b}
+:root[data-theme=dark] th,:root[data-theme=dark] td{border-color:#2a4a4b}
+:root[data-theme=dark] .tag{background:#16302f;color:#e6efee}
+:root[data-theme=dark] .muted,:root[data-theme=dark] th,:root[data-theme=dark] .stat span,:root[data-theme=dark] label{color:#a6bdbb}
+:root[data-theme=dark] .alert{background:#3a2f12;color:#f3d98a}
+</style>
+</head>
+<body>
+<header>
+  <h1>Gestão Acadêmica</h1>
+  <nav id="nav"></nav>
+  <div class="topo">
+    <button class="theme-btn" id="tema" type="button" aria-label="Ativar modo noturno" title="Modo noturno"><svg class="ic-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="currentColor"/></svg><svg class="ic-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <button id="sair" type="button">Sair</button>
+  </div>
+</header>
+<main id="main"><p class="muted">Carregando dados…</p></main>
+
+<script src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
+<script>
+// Armazenamento compartilhado no servidor, protegido por login.
+// Mantém a mesma interface de antes (coleções e documentos), agora ligada ao site.
+window.claude = {
+  use: async () => ({
+    collection(col) {
+      return {
+        doc(id) {
+          return {
+            set: (d) => escrever('set', col, id, d),
+            update: (d) => escrever('update', col, id, d),
+            delete: () => escrever('delete', col, id)
+          };
+        },
+        onSnapshot(next, error) { return ouvir(col, next, error); }
+      };
+    },
+    doc(caminho) {
+      const [col, id] = caminho.split('/');
+      return {
+        set: (d) => escrever('set', col, id, d),
+        delete: () => escrever('delete', col, id),
+        onSnapshot(next, error) {
+          return ouvir(col, (snap) => {
+            const x = snap.docs.find(y => y.id === id);
+            next({ exists: !!x, data: () => (x ? x.data() : undefined) });
+          }, error);
+        }
+      };
+    }
+  })
+};
+
+async function pedir(metodo, url, corpo) {
+  const u = netlifyIdentity.currentUser();
+  if (!u) { const e = new Error('sessão expirada'); e.code = 'revoked'; throw e; }
+  const token = await u.jwt();
+  const r = await fetch(url, {
+    method: metodo,
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: corpo ? JSON.stringify(corpo) : undefined
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const e = new Error(d.erro || ('erro ' + r.status));
+    e.code = r.status === 403 ? 'permission-denied' : r.status === 401 ? 'revoked' : 'erro';
+    throw e;
+  }
+  return d;
+}
+const escrever = (op, col, id, data) => pedir('POST', '/api/dados', { op, col, id, data });
+
+// Lê a coleção a cada 8 segundos (dados compartilhados entre quem tem acesso)
+function ouvir(col, next, error) {
+  let ativo = true;
+  const ler = async () => {
+    try {
+      const d = await pedir('GET', '/api/dados?col=' + encodeURIComponent(col));
+      if (!ativo) return;
+      next({ docs: d.docs.map(x => ({ id: x.id, exists: true, data: () => x.data })) });
+    } catch (e) { if (error) error(e); }
+  };
+  ler();
+  const t = setInterval(ler, 8000);
+  return () => { ativo = false; clearInterval(t); };
+}
+
+const SITUACOES = ['Cursando', 'Aprovado', 'Reprovado', 'Progressão Parcial', 'Concluído'];
+const STATUS_ALUNO = ['Ativo', 'Trancado', 'Concluído', 'Desligado'];
+const VIEWS = { painel: 'Painel', funil: 'Funil', cursos: 'Cursos', alunos: 'Alunos', matriculas: 'Matrículas', dados: 'Dados' };
+const CONFIG_PATH = 'config/geral';
+const COLS = ['cursos', 'alunos', 'matriculas'];
+
+let view = 'painel';
+let selAluno = null;
+let store = null;               // namespace do db compartilhado
+let loaded = {};                // coleções que já responderam
+let state = { cursos: [], alunos: [], matriculas: [], config: { maxProgressao: 3 } };
+let loadTimer = null;
+
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const cursoById = id => state.cursos.find(c => c.id === id);
+const alunoById = id => state.alunos.find(a => a.id === id);
+const discById = id => {
+  for (const c of state.cursos) {
+    const d = c.disciplinas.find(x => x.id === id);
+    if (d) return d;
+  }
+  return null;
+};
+const progressaoDoAluno = id => state.matriculas.filter(m => m.alunoId === id && m.situacao === 'Progressão Parcial').length;
+const semId = obj => { const { id, ...resto } = obj; return resto; };
+
+function showMsg(text) {
+  const box = document.getElementById('msg');
+  if (box) { box.textContent = text; box.className = 'alert'; return; }
+  const d = document.createElement('div');
+  d.className = 'alert';
+  d.textContent = text;
+  document.getElementById('main').prepend(d);
+}
+
+function erroDeGravacao(e) {
+  const codigo = e && e.code;
+  if (codigo === 'quota_exceeded') return 'Limite de armazenamento atingido. Apague registros antigos.';
+  if (codigo === 'revoked') return 'Sua sessão expirou. Entre novamente pela página de acesso.';
+  if (codigo === 'permission-denied') return 'Seu perfil não tem permissão para alterar os dados.';
+  return 'Não foi possível salvar. Verifique sua conexão e tente de novo.';
+}
+
+async function gravar(fn) {
+  try { await fn(); }
+  catch (e) { showMsg(erroDeGravacao(e)); }
+}
+
+// ---------- Escrita ----------
+const saveDoc = (col, id, data) => store.collection(col).doc(id).set(semId({ ...data, id }));
+const patchDoc = (col, id, data) => store.collection(col).doc(id).update(data);
+const removeDoc = (col, id) => store.collection(col).doc(id).delete();
+
+async function apagarMatriculasDe(filtro) {
+  const alvo = state.matriculas.filter(filtro);
+  for (const m of alvo) await removeDoc('matriculas', m.id);
+}
+
+const acoes = {
+  async addCurso(nome, nivel) {
+    const id = uid();
+    await saveDoc('cursos', id, { nome, nivel, disciplinas: [] });
+  },
+  async addDisc(cid, nome, ch) {
+    const c = cursoById(cid);
+    if (!c) return;
+    await patchDoc('cursos', cid, { disciplinas: [...c.disciplinas, { id: uid(), nome, ch }] });
+  },
+  async removeDisc(cid, did) {
+    const c = cursoById(cid);
+    if (!c) return;
+    await patchDoc('cursos', cid, { disciplinas: c.disciplinas.filter(d => d.id !== did) });
+    await apagarMatriculasDe(m => m.disciplinaId === did);
+  },
+  async deleteCurso(cid) {
+    await removeDoc('cursos', cid);
+  },
+  async addAluno(dados) {
+    await saveDoc('alunos', uid(), { ...dados, status: 'Ativo' });
+  },
+  async setStatusAluno(id, status) {
+    await patchDoc('alunos', id, { status });
+  },
+  async deleteAluno(id) {
+    await apagarMatriculasDe(m => m.alunoId === id);
+    await removeDoc('alunos', id);
+  },
+  async addMat(dados) {
+    await saveDoc('matriculas', uid(), dados);
+  },
+  async setSit(id, situacao) {
+    await patchDoc('matriculas', id, { situacao });
+  },
+  async removeMat(id) {
+    await removeDoc('matriculas', id);
+  },
+  async saveCfg(max) {
+    await store.doc(CONFIG_PATH).set({ maxProgressao: max });
+  }
+};
+
+// ---------- Leitura ----------
+function checarCarregamento() {
+  if (COLS.every(c => loaded[c])) {
+    clearTimeout(loadTimer);
+    render();
+  }
+}
+
+async function iniciar() {
+  const ns = window.claude ? await window.claude.use('db') : null;
+  if (!ns) {
+    document.getElementById('main').innerHTML =
+      '<div class="card"><p class="muted">O armazenamento não está disponível nesta visualização. Recarregue a página.</p></div>';
+    renderNav();
+    return;
+  }
+  store = ns;
+  renderNav();
+
+  loadTimer = setTimeout(() => {
+    if (!COLS.every(c => loaded[c])) {
+      document.getElementById('main').innerHTML =
+        '<div class="card"><p class="muted">Os dados ainda não chegaram. Podem estar desatualizados. Aguarde ou tente de novo em instantes.</p></div>';
+    }
+  }, 10000);
+
+  COLS.forEach(col => {
+    store.collection(col).onSnapshot(snap => {
+      state[col] = snap.docs.filter(d => d.exists).map(d => ({ id: d.id, ...d.data() }));
+      loaded[col] = true;
+      checarCarregamento();
+      if (loaded[col] && view) render();
+    }, err => showMsg('Erro ao carregar dados: ' + (err.message || err.code)));
+  });
+
+  store.doc(CONFIG_PATH).onSnapshot(snap => {
+    if (snap.exists) state.config = { maxProgressao: 3, ...snap.data() };
+    render();
+  }, err => showMsg('Erro ao carregar configuração: ' + (err.message || err.code)));
+}
+
+// ---------- Telas ----------
+function renderNav() {
+  document.getElementById('nav').innerHTML = Object.entries(VIEWS)
+    .map(([k, v]) => `<button data-v="${k}" class="${view === k ? 'on' : ''}">${v}</button>`).join('');
+}
+
+function renderPainel() {
+  const cont = {};
+  SITUACOES.forEach(s => cont[s] = 0);
+  state.matriculas.forEach(m => cont[m.situacao] = (cont[m.situacao] || 0) + 1);
+  const ativos = state.alunos.filter(a => a.status === 'Ativo').length;
+  const emProg = state.alunos.filter(a => progressaoDoAluno(a.id) > 0);
+  const excedidos = state.alunos.filter(a => progressaoDoAluno(a.id) > state.config.maxProgressao);
+  return `
+    <div id="msg"></div>
+    <div class="stats">
+      <div class="stat"><b>${state.alunos.length}</b><span>Alunos cadastrados</span></div>
+      <div class="stat"><b>${ativos}</b><span>Alunos ativos</span></div>
+      <div class="stat"><b>${state.cursos.length}</b><span>Cursos</span></div>
+      <div class="stat"><b>${emProg.length}</b><span>Alunos com progressão parcial</span></div>
+    </div>
+    ${excedidos.map(a => `<div class="alert">${esc(a.nome)} tem ${progressaoDoAluno(a.id)} disciplinas em progressão parcial, acima do limite de ${esc(state.config.maxProgressao)}.</div>`).join('')}
+    <div class="card">
+      <h2>Matrículas por situação</h2>
+      <table>${SITUACOES.map(s => `<tr><td>${esc(s)}</td><td><b>${cont[s]}</b></td></tr>`).join('')}</table>
+    </div>
+    <div class="card">
+      <h2>Limite de progressão parcial</h2>
+      <form class="row" id="fCfg">
+        <label>Máximo de disciplinas em progressão por aluno
+          <input type="number" min="0" name="max" value="${esc(state.config.maxProgressao)}">
+        </label>
+        <button class="primary">Salvar</button>
+      </form>
+      <p class="muted">Confirme este número no regimento ou regulamento acadêmico da instituição. O sistema só alerta, não bloqueia a matrícula.</p>
+    </div>`;
+}
+
+function renderCursos() {
+  const cursos = state.cursos.map(c => `
+    <div class="card">
+      <div class="toolbar">
+        <div><b>${esc(c.nome)}</b><span class="tag">${esc(c.nivel)}</span></div>
+        <button class="danger" data-del-curso="${c.id}">Excluir curso</button>
+      </div>
+      <table>
+        <tr><th>Disciplina</th><th>Carga horária</th><th></th></tr>
+        ${c.disciplinas.map(d => `<tr><td>${esc(d.nome)}</td><td>${esc(d.ch)} h</td>
+          <td><button class="danger" data-del-disc="${c.id}|${d.id}">Remover</button></td></tr>`).join('') ||
+          '<tr><td colspan="3" class="muted">Sem disciplinas.</td></tr>'}
+      </table>
+      <form class="row" data-add-disc="${c.id}" style="margin-top:10px">
+        <label>Nova disciplina<input name="nome" required></label>
+        <label>Carga horária (h)<input name="ch" type="number" min="0" value="80"></label>
+        <button class="ghost">Adicionar disciplina</button>
+      </form>
+    </div>`).join('');
+  return `
+    <div id="msg"></div>
+    <div class="card">
+      <h2>Novo curso</h2>
+      <form class="row" id="fCurso">
+        <label>Nome<input name="nome" required></label>
+        <label>Nível<select name="nivel"><option>Graduação</option><option>Pós-graduação</option></select></label>
+        <button class="primary">Adicionar curso</button>
+      </form>
+    </div>
+    ${cursos || '<p class="muted">Nenhum curso cadastrado ainda.</p>'}`;
+}
+
+function renderAlunos() {
+  const opts = state.cursos.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
+  const rows = state.alunos.map(a => {
+    const c = cursoById(a.cursoId);
+    const p = progressaoDoAluno(a.id);
+    return `<tr data-busca="${esc((a.nome + ' ' + a.matricula).toLowerCase())}">
+      <td>${esc(a.nome)}</td>
+      <td>${esc(a.matricula)}</td>
+      <td>${esc(c ? c.nome : '—')}</td>
+      <td>${esc(a.periodo)}</td>
+      <td><select data-status-aluno="${a.id}">
+        ${STATUS_ALUNO.map(s => `<option ${s === a.status ? 'selected' : ''}>${s}</option>`).join('')}
+      </select>${p > 0 ? `<span class="tag warn">${p} em progressão</span>` : ''}</td>
+      <td>
+        <button class="ghost" data-ver-aluno="${a.id}">Matrículas</button>
+        <button class="danger" data-del-aluno="${a.id}">Excluir</button>
+      </td>
+    </tr>`;
+  }).join('');
+  return `
+    <div id="msg"></div>
+    <div class="card">
+      <h2>Novo aluno</h2>
+      <form class="row" id="fAluno">
+        <label>Nome<input name="nome" required></label>
+        <label>Matrícula<input name="matricula" required></label>
+        <label>E-mail<input name="email" type="email"></label>
+        <label>Curso<select name="cursoId" required>${opts}</select></label>
+        <label>Período<input name="periodo" type="number" min="1" value="1"></label>
+        <button class="primary" ${state.cursos.length ? '' : 'disabled'}>Cadastrar</button>
+      </form>
+      ${state.cursos.length ? '' : '<p class="muted">Cadastre um curso antes de incluir alunos.</p>'}
+    </div>
+    <div class="card">
+      <div class="toolbar">
+        <h2 style="margin:0">Alunos</h2>
+        <input id="busca" placeholder="Buscar por nome ou matrícula" style="min-width:260px">
+      </div>
+      <table>
+        <tr><th>Nome</th><th>Matrícula</th><th>Curso</th><th>Período</th><th>Situação</th><th></th></tr>
+        ${rows || '<tr><td colspan="6" class="muted">Nenhum aluno cadastrado.</td></tr>'}
+      </table>
+    </div>`;
+}
+
+function renderMatriculas() {
+  if (!state.alunos.length) return '<div class="card"><p class="muted">Cadastre alunos primeiro.</p></div>';
+  if (!alunoById(selAluno)) selAluno = state.alunos[0].id;
+  const a = alunoById(selAluno);
+  const curso = cursoById(a.cursoId);
+  const discs = curso ? curso.disciplinas : [];
+  const mats = state.matriculas.filter(m => m.alunoId === a.id);
+  const p = progressaoDoAluno(a.id);
+  const opts = state.alunos.map(x => `<option value="${x.id}" ${x.id === a.id ? 'selected' : ''}>${esc(x.nome)} (${esc(x.matricula)})</option>`).join('');
+  return `
+    <div id="msg"></div>
+    <div class="card">
+      <form class="row"><label>Aluno<select id="selAluno">${opts}</select></label></form>
+    </div>
+    <div class="card">
+      <h2>${esc(a.nome)} · ${esc(curso ? curso.nome : 'sem curso')} · ${esc(a.periodo)}º período</h2>
+      ${p > state.config.maxProgressao ? `<div class="alert">Acima do limite: ${p} disciplinas em progressão parcial (limite ${esc(state.config.maxProgressao)}).</div>` : ''}
+      <table>
+        <tr><th>Disciplina</th><th>Período letivo</th><th>Situação</th><th></th></tr>
+        ${mats.map(m => {
+          const d = discById(m.disciplinaId);
+          return `<tr>
+            <td>${esc(d ? d.nome : '(removida)')}</td>
+            <td>${esc(m.periodoLetivo)}</td>
+            <td><select data-sit="${m.id}">
+              ${SITUACOES.map(s => `<option ${s === m.situacao ? 'selected' : ''}>${s}</option>`).join('')}
+            </select></td>
+            <td><button class="danger" data-del-mat="${m.id}">Remover</button></td>
+          </tr>`;
+        }).join('') || '<tr><td colspan="4" class="muted">Sem matrículas.</td></tr>'}
+      </table>
+    </div>
+    <div class="card">
+      <h2>Nova matrícula</h2>
+      <form class="row" id="fMat">
+        <label>Disciplina<select name="disciplinaId">${discs.map(d => `<option value="${d.id}">${esc(d.nome)}</option>`).join('')}</select></label>
+        <label>Período letivo<input name="periodoLetivo" placeholder="2027.1" required></label>
+        <label>Situação<select name="situacao">${SITUACOES.map(s => `<option>${s}</option>`).join('')}</select></label>
+        <button class="primary" ${discs.length ? '' : 'disabled'}>Matricular</button>
+      </form>
+      ${discs.length ? '' : '<p class="muted">O curso deste aluno não tem disciplinas cadastradas.</p>'}
+    </div>`;
+}
+
+function renderDados() {
+  return `
+    <div id="msg"></div>
+    <div class="card">
+      <h2>Backup</h2>
+      <p class="muted">Os dados são compartilhados entre quem tem acesso ao sistema. Para guardar uma cópia, copie o JSON e salve em um arquivo.</p>
+      <div class="row">
+        <button class="primary" id="btnCopiar">Copiar dados (JSON)</button>
+      </div>
+      <p class="muted" id="copiaInfo"></p>
+      <form class="row" id="fImport">
+        <label>Colar dados (JSON) para restaurar<textarea name="json" rows="5" style="width:100%;min-width:0"></textarea></label>
+        <button class="ghost">Restaurar</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Apagar tudo</h2>
+      <button class="danger" id="btnReset">Apagar todos os dados compartilhados</button>
+    </div>`;
+}
+
+let leadsFunil = null;
+let etapasFunil = ['novo', 'contatado', 'agendado', 'proposta', 'fechado', 'perdido'];
+const FUNIL_URL = '/api/leads';
+
+async function tokenFunil() {
+  const u = netlifyIdentity.currentUser();
+  return u ? u.jwt() : '';
+}
+
+async function carregarFunil() {
+  try {
+    const r = await fetch(FUNIL_URL, { headers: { authorization: 'Bearer ' + (await tokenFunil()) } });
+    if (!r.ok) throw new Error(r.status === 401 ? 'sua sessão expirou. Entre novamente.' : 'erro ' + r.status);
+    const d = await r.json();
+    leadsFunil = d.leads || [];
+    etapasFunil = d.etapas || etapasFunil;
+  } catch (e) {
+    leadsFunil = null;
+    showMsg('Não foi possível carregar o funil: ' + e.message);
+  }
+  render();
+}
+
+async function mudarEtapa(id, etapa) {
+  const r = await fetch(FUNIL_URL, {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + (await tokenFunil()), 'content-type': 'application/json' },
+    body: JSON.stringify({ id, etapa })
+  });
+  if (!r.ok) { showMsg('Não foi possível alterar a etapa.'); return; }
+  const l = leadsFunil && leadsFunil.find(x => x.id === id);
+  if (l) l.etapa = etapa;
+}
+
+function renderFunil() {
+  if (!leadsFunil) {
+    return `<div id="msg"></div><div class="card"><h2>Funil de leads</h2>
+      <p class="muted">Carregando os leads do site…</p>
+      <button class="ghost" id="btnAtualizarFunil">Tentar de novo</button></div>`;
+  }
+  const linhas = leadsFunil.map(l => `<tr>
+    <td>${esc((l.criado_em || '').slice(0, 10))}</td><td>${esc(l.nome)}</td><td>${esc(l.email)}</td>
+    <td>${esc(l.whatsapp)}</td><td>${esc(l.instituicao)}</td><td>${esc(l.nota)}</td><td>${esc(l.origem)}</td>
+    <td><select data-etapa="${esc(l.id)}">${etapasFunil.map(s => `<option ${s === l.etapa ? 'selected' : ''}>${s}</option>`).join('')}</select></td></tr>`).join('');
+  return `<div id="msg"></div><div class="card"><div class="toolbar"><h2 style="margin:0">Funil de leads (${leadsFunil.length})</h2><button class="ghost" id="btnAtualizarFunil">Atualizar</button></div>
+    <table><tr><th>Data</th><th>Nome</th><th>E-mail</th><th>WhatsApp</th><th>Instituição</th><th>Nota</th><th>Origem</th><th>Etapa</th></tr>
+    ${linhas || '<tr><td colspan="8" class="muted">Nenhum lead ainda.</td></tr>'}</table></div>${graficosFunil()}`;
+}
+
+function graficosFunil() {
+  const ordem = ['novo', 'contatado', 'agendado', 'proposta', 'fechado', 'perdido'];
+  const cont = {};
+  ordem.forEach(e => cont[e] = 0);
+  leadsFunil.forEach(l => { cont[l.etapa] = (cont[l.etapa] || 0) + 1; });
+  const total = leadsFunil.length || 1;
+  const barras = ordem.map(e => `<div style="display:flex;align-items:center;gap:8px;margin:6px 0"><span style="width:90px">${e}</span><div style="flex:1;background:#eef1f4;border-radius:6px;overflow:hidden"><div style="width:${Math.round(cont[e] / total * 100)}%;background:var(--brand);height:14px"></div></div><b style="width:30px;text-align:right">${cont[e]}</b></div>`).join('');
+  const idx = e => ordem.indexOf(e);
+  const alcancou = n => leadsFunil.filter(l => idx(l.etapa) >= idx(n) && l.etapa !== 'perdido').length;
+  const conv = [['novo', 'contatado'], ['contatado', 'agendado'], ['agendado', 'proposta'], ['proposta', 'fechado']].map(([a, b]) => {
+    const base = alcancou(a);
+    const v = alcancou(b);
+    return `<div class="muted">${a} → ${b}: <b>${base ? Math.round(v / base * 100) : 0}%</b> (${v} de ${base})</div>`;
+  }).join('');
+  const origens = {};
+  leadsFunil.forEach(l => { const o = l.origem || 'sem origem'; origens[o] = (origens[o] || 0) + 1; });
+  const linhasOrig = Object.entries(origens).sort((a, b) => b[1] - a[1]).map(([o, n]) => `<tr><td>${esc(o)}</td><td><b>${n}</b></td></tr>`).join('');
+  return `<div class="card"><h2>Etapas do funil</h2>${barras}</div>
+    <div class="card"><h2>Conversão entre etapas</h2>${conv}</div>
+    <div class="card"><h2>Leads por origem</h2><table>${linhasOrig || '<tr><td class="muted">Sem dados.</td></tr>'}</table></div>`;
+}
+
+const VIEW_FN = { painel: renderPainel, funil: renderFunil, cursos: renderCursos, alunos: renderAlunos, matriculas: renderMatriculas, dados: renderDados };
+
+function render() {
+  if (!store || !COLS.every(c => loaded[c])) return;
+  renderNav();
+  document.getElementById('main').innerHTML = VIEW_FN[view]();
+}
+
+// ---------- Eventos ----------
+document.addEventListener('click', async e => {
+  const nav = e.target.closest('[data-v]');
+  if (nav) {
+    view = nav.dataset.v;
+    if (view === 'funil' && !leadsFunil) { carregarFunil(); return; }
+    render();
+    return;
+  }
+
+  const delCurso = e.target.closest('[data-del-curso]');
+  if (delCurso) {
+    const id = delCurso.dataset.delCurso;
+    if (state.alunos.some(a => a.cursoId === id)) { showMsg('Este curso tem alunos. Mova ou exclua os alunos antes.'); return; }
+    if (!confirm('Excluir este curso e suas disciplinas?')) return;
+    gravar(() => acoes.deleteCurso(id));
+    return;
+  }
+
+  const delDisc = e.target.closest('[data-del-disc]');
+  if (delDisc) {
+    const [cid, did] = delDisc.dataset.delDisc.split('|');
+    if (!confirm('Remover esta disciplina? As matrículas nela também serão removidas.')) return;
+    gravar(() => acoes.removeDisc(cid, did));
+    return;
+  }
+
+  const delAluno = e.target.closest('[data-del-aluno]');
+  if (delAluno) {
+    const id = delAluno.dataset.delAluno;
+    if (!confirm('Excluir este aluno e suas matrículas?')) return;
+    gravar(() => acoes.deleteAluno(id));
+    return;
+  }
+
+  const verAluno = e.target.closest('[data-ver-aluno]');
+  if (verAluno) { selAluno = verAluno.dataset.verAluno; view = 'matriculas'; render(); return; }
+
+  const delMat = e.target.closest('[data-del-mat]');
+  if (delMat) {
+    gravar(() => acoes.removeMat(delMat.dataset.delMat));
+    return;
+  }
+
+  if (e.target.id === 'btnAtualizarFunil') { carregarFunil(); return; }
+
+  if (e.target.id === 'btnCopiar') {
+    const texto = JSON.stringify({ cursos: state.cursos, alunos: state.alunos, matriculas: state.matriculas, config: state.config }, null, 2);
+    const info = document.getElementById('copiaInfo');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(texto)
+        .then(() => { info.textContent = 'Copiado. Cole em um arquivo .json para guardar.'; })
+        .catch(() => { info.textContent = 'Não foi possível copiar automaticamente. Selecione o texto abaixo.'; });
+    } else {
+      info.textContent = 'Seu navegador não permite copiar automaticamente.';
+    }
+    const area = document.createElement('textarea');
+    area.value = texto;
+    area.rows = 6;
+    area.style.width = '100%';
+    info.after(area);
+    return;
+  }
+
+  if (e.target.id === 'btnReset') {
+    if (!confirm('Apagar todos os cursos, alunos e matrículas compartilhados? Esta ação não pode ser desfeita.')) return;
+    gravar(async () => {
+      for (const col of COLS) {
+        for (const r of state[col]) await removeDoc(col, r.id);
+      }
+      await store.doc(CONFIG_PATH).delete();
+    });
+  }
+});
+
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.id === 'selAluno') { selAluno = t.value; render(); return; }
+  if (t.dataset.etapa) {
+    mudarEtapa(t.dataset.etapa, t.value).catch(() => showMsg('Não foi possível alterar a etapa.'));
+    return;
+  }
+  if (t.dataset.statusAluno) {
+    gravar(() => acoes.setStatusAluno(t.dataset.statusAluno, t.value));
+    return;
+  }
+  if (t.dataset.sit) {
+    gravar(() => acoes.setSit(t.dataset.sit, t.value));
+  }
+});
+
+document.addEventListener('input', e => {
+  if (e.target.id !== 'busca') return;
+  const q = e.target.value.trim().toLowerCase();
+  document.querySelectorAll('tr[data-busca]').forEach(tr => {
+    tr.style.display = tr.dataset.busca.includes(q) ? '' : 'none';
+  });
+});
+
+document.addEventListener('submit', e => {
+  const f = e.target;
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(f).entries());
+
+  if (f.id === 'fCurso') {
+    gravar(() => acoes.addCurso(data.nome.trim(), data.nivel));
+    return;
+  }
+
+  if (f.dataset.addDisc) {
+    gravar(() => acoes.addDisc(f.dataset.addDisc, data.nome.trim(), Number(data.ch) || 0));
+    return;
+  }
+
+  if (f.id === 'fAluno') {
+    if (state.alunos.some(a => a.matricula === data.matricula.trim())) { showMsg('Já existe um aluno com esta matrícula.'); return; }
+    gravar(() => acoes.addAluno({
+      nome: data.nome.trim(), matricula: data.matricula.trim(),
+      email: (data.email || '').trim(), cursoId: data.cursoId,
+      periodo: Number(data.periodo) || 1
+    }));
+    return;
+  }
+
+  if (f.id === 'fMat') {
+    const periodo = data.periodoLetivo.trim();
+    if (state.matriculas.some(m => m.alunoId === selAluno && m.disciplinaId === data.disciplinaId && m.periodoLetivo === periodo)) {
+      showMsg('Este aluno já está matriculado nesta disciplina neste período.');
+      return;
+    }
+    gravar(() => acoes.addMat({ alunoId: selAluno, disciplinaId: data.disciplinaId, periodoLetivo: periodo, situacao: data.situacao }));
+    return;
+  }
+
+  if (f.id === 'fCfg') {
+    gravar(() => acoes.saveCfg(Math.max(0, Number(data.max) || 0)));
+    return;
+  }
+
+  if (f.id === 'fImport') {
+    let novo;
+    try {
+      novo = JSON.parse(data.json);
+      if (!Array.isArray(novo.cursos) || !Array.isArray(novo.alunos) || !Array.isArray(novo.matriculas)) throw new Error();
+    } catch (err) {
+      showMsg('Os dados colados não são válidos.');
+      return;
+    }
+    if (!confirm('Substituir os dados compartilhados pelos dados colados?')) return;
+    gravar(async () => {
+      for (const col of COLS) {
+        for (const r of novo[col]) {
+          if (!r.id) continue;
+          await store.collection(col).doc(r.id).set(semId(r));
+        }
+      }
+      if (novo.config) await store.doc(CONFIG_PATH).set({ maxProgressao: Number(novo.config.maxProgressao) || 0 });
+    });
+  }
+});
+
+// Tema e sair
+(() => {
+  const html = document.documentElement;
+  const tb = document.getElementById('tema');
+  const sync = () => {
+    const escuro = html.dataset.theme === 'dark';
+    tb.setAttribute('aria-label', escuro ? 'Ativar modo claro' : 'Ativar modo noturno');
+    tb.title = escuro ? 'Modo claro' : 'Modo noturno';
+  };
+  sync();
+  tb.addEventListener('click', () => {
+    html.dataset.theme = html.dataset.theme === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem('tema', html.dataset.theme); } catch (e) {}
+    sync();
+  });
+  document.getElementById('sair').addEventListener('click', () => { netlifyIdentity.logout(); location.href = '/acesso/'; });
+})();
+
+netlifyIdentity.on('init', u => {
+  if (!u) { location.href = '/acesso/'; return; }
+  iniciar();
+});
+netlifyIdentity.init();
+</script>
+</body>
+</html>
