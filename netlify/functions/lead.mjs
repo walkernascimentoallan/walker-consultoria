@@ -1,5 +1,6 @@
-// Captação do bot: grava o contato no Brevo (lista do site).
+// Captação: grava o contato no funil (Netlify Blobs, store "leads") e no Brevo (lista do site).
 // Variáveis no Netlify: BREVO_API_KEY e BREVO_LIST_ID.
+import { getStore } from "@netlify/blobs";
 
 const json = (status, body) =>
   new Response(JSON.stringify(body), {
@@ -23,6 +24,25 @@ export default async (req) => {
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return json(400, { erro: "e-mail inválido" });
+  }
+
+  // Funil: guarda o lead no armazenamento próprio, mesmo que o Brevo falhe.
+  try {
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    await getStore({ name: "leads", consistency: "strong" }).setJSON(id, {
+      id,
+      criado_em: new Date().toISOString(),
+      nome: String(nome || "").slice(0, 100),
+      email: String(email).slice(0, 150),
+      whatsapp: String(whatsapp || "").slice(0, 30),
+      instituicao: String(instituicao || "").slice(0, 150),
+      nota: String(nota || "").slice(0, 10),
+      origem: String(origem || "").slice(0, 100),
+      interesse: String(interesse || "").slice(0, 50),
+      etapa: "novo",
+    });
+  } catch (e) {
+    console.log("lead: falha ao gravar no funil", e && e.message);
   }
 
   const r = await fetch("https://api.brevo.com/v3/contacts", {
