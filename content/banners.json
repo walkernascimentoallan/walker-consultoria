@@ -56,14 +56,18 @@
           "rotulo": "livros publicados"
         },
         {
-          "valor": "200 mil+",
-          "rotulo": "seguidores no Instagram e no LinkedIn"
+          "valor": "167 mil",
+          "rotulo": "seguidores no Instagram"
+        },
+        {
+          "valor": "39 mil",
+          "rotulo": "seguidores no LinkedIn"
         }
       ],
       "itens": []
     },
     {
-      "ativo": true,
+      "ativo": false,
       "modelo": "capa",
       "imagem": "/capa-universidade-do-futuro.jpg",
       "selo": "Novo e-book",
