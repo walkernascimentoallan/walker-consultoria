@@ -1,10 +1,10 @@
 // Funil de leads: lista e atualiza a etapa. Protegido por token (LEADS_TOKEN no Netlify).
 import { getStore } from "@netlify/blobs";
+import { CORS_SITE, igual } from "../lib/seguranca.mjs";
 
 const ETAPAS = ["novo", "contatado", "agendado", "proposta", "fechado", "perdido"];
 const CORS = {
-  "access-control-allow-origin": "*",
-  "access-control-allow-headers": "authorization, content-type",
+  ...CORS_SITE,
   "access-control-allow-methods": "GET, POST, OPTIONS",
 };
 const json = (status, body) =>
@@ -17,7 +17,7 @@ export default async (req, context) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   const token = process.env.LEADS_TOKEN;
   const enviado = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  const porToken = !!token && enviado === token;
+  const porToken = !!token && igual(enviado, token);
   const perfis = (context.clientContext && context.clientContext.user && context.clientContext.user.app_metadata && context.clientContext.user.app_metadata.roles) || [];
   const porLogin = perfis.some(p => ["admin", "secretaria", "coordenacao"].includes(p));
   if (!porToken && !porLogin) return json(401, { erro: "não autorizado" });

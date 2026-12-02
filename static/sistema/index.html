@@ -119,7 +119,7 @@ async function pedir(metodo, url, corpo) {
   const d = await r.json().catch(() => ({}));
   if (!r.ok) {
     const e = new Error(d.erro || ('erro ' + r.status));
-    e.code = r.status === 403 ? 'permission-denied' : r.status === 401 ? 'revoked' : 'erro';
+    e.code = r.status === 403 ? 'permission-denied' : r.status === 401 ? 'revoked' : [400, 409, 422].includes(r.status) ? 'validacao' : 'erro';
     throw e;
   }
   return d;
@@ -182,6 +182,7 @@ function erroDeGravacao(e) {
   if (codigo === 'quota_exceeded') return 'Limite de armazenamento atingido. Apague registros antigos.';
   if (codigo === 'revoked') return 'Sua sessão expirou. Entre novamente pela página de acesso.';
   if (codigo === 'permission-denied') return 'Seu perfil não tem permissão para alterar os dados.';
+  if (codigo === 'validacao') return e.message;
   return 'Não foi possível salvar. Verifique sua conexão e tente de novo.';
 }
 
@@ -610,7 +611,7 @@ document.addEventListener('click', async e => {
   if (e.target.id === 'btnReset') {
     if (!confirm('Apagar todos os cursos, alunos e matrículas compartilhados? Esta ação não pode ser desfeita.')) return;
     gravar(async () => {
-      for (const col of COLS) {
+      for (const col of ['matriculas', 'alunos', 'cursos']) {
         for (const r of state[col]) await removeDoc(col, r.id);
       }
       await store.doc(CONFIG_PATH).delete();

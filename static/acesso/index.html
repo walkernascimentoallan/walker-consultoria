@@ -179,8 +179,17 @@ footer{text-align:center;font-size:12px;color:var(--soft);padding:14px;position:
 
   netlifyIdentity.init();
 
+  // Grava o cookie de sessão que o Netlify usa para liberar /sistema/ e /funil/
+  const gravarSessao = async () => {
+    const u = netlifyIdentity.currentUser();
+    if (!u) return;
+    try { document.cookie = 'nf_jwt=' + (await u.jwt()) + '; Path=/; Secure; SameSite=Lax; Max-Age=3600'; } catch (e) {}
+  };
+  const limparSessao = () => { document.cookie = 'nf_jwt=; Path=/; Secure; SameSite=Lax; Max-Age=0'; };
+
   const mostrarUsuario = (usuario) => {
-    if (!usuario) { mostrarPainel('painelEntrar'); return; }
+    if (!usuario) { limparSessao(); mostrarPainel('painelEntrar'); return; }
+    gravarSessao();
     $('quem').textContent = usuario.email || '';
     mostrarPainel('logado');
   };
