@@ -486,6 +486,8 @@ function renderMatriculas() {
 // Material didático: publicado no portal do aluno, do professor e/ou do coordenador. Link colado (até o arquivo ser hospedado).
 const DESTINOS_MATERIAL = [['aluno', 'Portal do aluno'], ['professor', 'Portal do professor'], ['coordenador', 'Portal do coordenador']];
 const TIPOS_MATERIAL = ['Aula', 'Apoio', 'Atividade', 'Prova', 'Banco de questões'];
+const UNIDADES_ENSINO = ['INSTITUTO TECNOLÓGICO BRASILEIRO - NATAL', 'INSTITUTO TECNOLÓGICO BRASILEIRO - SP', 'FACULDADE MICROLINS', 'FACULDADE PREPARA'];
+const NIVEIS_EDUCACIONAIS = ['Educação Infantil', 'Ensino Fundamental', 'Ensino Médio', 'Extensão', 'Sequencial', 'Graduação Tecnológica', 'Graduação', 'Pós-graduação', 'Pós-graduação (Stricto Sensu)', 'Técnico/Profissionalizante'];
 function renderMaterial() {
   const disciplinas = state.cursos.flatMap(c => (c.disciplinas || []).map(d => ({ id: d.id, nome: d.nome, curso: c.nome })));
   const opts = disciplinas.map(d => `<option value="${esc(d.id)}">${esc(d.nome)} (${esc(d.curso)})</option>`).join('');
@@ -496,7 +498,14 @@ function renderMaterial() {
     <div class="card">
       <h2>Novo material didático</h2>
       <form class="row" id="fMaterial">
-        <label>Disciplina<select name="disciplinaId" required>${opts}</select></label>
+        <label>Acervo<select name="acervo">
+          <option value="academico">Acadêmico (por disciplina)</option>
+          <option value="backup">BackUp (por disciplina)</option>
+          <option value="institucional">Institucional (por unidade e nível)</option>
+        </select></label>
+        <label>Disciplina<select name="disciplinaId">${opts}</select></label>
+        <label>Unidade de ensino<select name="unidade">${UNIDADES_ENSINO.map(u => `<option>${esc(u)}</option>`).join('')}</select></label>
+        <label>Nível educacional<select name="nivel">${NIVEIS_EDUCACIONAIS.map(n => `<option>${esc(n)}</option>`).join('')}</select></label>
         <label>Turma<input name="turma" placeholder="Ex.: 2027.1 - A"></label>
         <label>Professor<input name="professor"></label>
         <label>Tipo<select name="tipo">${TIPOS_MATERIAL.map(t => `<option>${esc(t)}</option>`).join('')}</select></label>
@@ -1039,9 +1048,15 @@ document.addEventListener('submit', e => {
   if (f.id === 'fMaterial') {
     const destino = [...f.querySelectorAll('input[name="destino"]:checked')].map(x => x.value);
     const link = (data.link || '').trim();
+    const acervo = data.acervo || 'academico';
     if (!/^https?:\/\//i.test(link)) { showMsg('Informe um link que comece com https://'); return; }
-    if (!destino.length) { showMsg('Escolha pelo menos um lugar para disponibilizar.'); return; }
-    gravar(() => acoes.addMaterial({ disciplinaId: data.disciplinaId, turma: (data.turma || '').trim(), professor: (data.professor || '').trim(), tipo: data.tipo, descricao: data.descricao.trim(), link, destino }));
+    if (acervo !== 'institucional' && !data.disciplinaId) { showMsg('Escolha a disciplina.'); return; }
+    if (acervo === 'institucional' && !destino.length) { showMsg('Escolha pelo menos um lugar para disponibilizar.'); return; }
+    const base = { acervo, descricao: data.descricao.trim(), link, destino: acervo === 'institucional' ? destino : ['aluno'], ativo: true };
+    const dados = acervo === 'institucional'
+      ? { ...base, unidade: data.unidade, nivel: data.nivel }
+      : { ...base, disciplinaId: data.disciplinaId, turma: (data.turma || '').trim(), professor: (data.professor || '').trim(), tipo: data.tipo };
+    gravar(() => acoes.addMaterial(dados));
     return;
   }
   if (f.id === 'fAluno') {
