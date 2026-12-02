@@ -63,7 +63,7 @@
       "itens": []
     },
     {
-      "ativo": true,
+      "ativo": false,
       "modelo": "capa",
       "imagem": "/capa-universidade-do-futuro.jpg",
       "selo": "Novo e-book",

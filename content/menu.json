@@ -4,43 +4,47 @@
       "nome": "Consultoria",
       "pagina": "consultoria.html",
       "mostrar": true,
-      "subitens": []
-    },
-    {
-      "nome": "Novo Marco",
-      "pagina": "novo-marco.html",
-      "mostrar": true,
       "subitens": [
-        {
-          "nome": "Guia do Novo Marco",
-          "pagina": "novo-marco.html"
-        },
         {
           "nome": "Diagnóstico gratuito",
           "pagina": "novo-marco.html#diagnostico"
         },
         {
+          "nome": "Guia do Novo Marco",
+          "pagina": "novo-marco.html"
+        },
+        {
           "nome": "Legislação",
           "pagina": "legislacao.html"
+        },
+        {
+          "nome": "Agendar conversa",
+          "pagina": "agendar.html"
         }
       ]
     },
     {
-      "nome": "Conteúdos",
+      "nome": "Cursos",
+      "pagina": "cursos.html",
+      "mostrar": true,
+      "subitens": []
+    },
+    {
+      "nome": "Recursos",
       "pagina": "radar.html",
       "mostrar": true,
       "subitens": [
         {
-          "nome": "Radar artigos",
+          "nome": "Radar de artigos",
           "pagina": "radar.html"
-        },
-        {
-          "nome": "Cursos e e-book",
-          "pagina": "cursos.html"
         },
         {
           "nome": "Eventos",
           "pagina": "eventos.html"
+        },
+        {
+          "nome": "Publicações",
+          "pagina": "publicacoes.html"
         }
       ]
     },
@@ -52,10 +56,6 @@
         {
           "nome": "Trajetória",
           "pagina": "sobre.html"
-        },
-        {
-          "nome": "Publicações",
-          "pagina": "publicacoes.html"
         },
         {
           "nome": "Onde atuei",
