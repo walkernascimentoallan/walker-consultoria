@@ -2,10 +2,10 @@
 // Ações: criar (monta a fila a partir do funil), enviar (envia um lote respeitando o limite diário), listar.
 // Variáveis no Netlify: LEADS_TOKEN, WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, WA_LIMITE_DIARIO (padrão 50), WA_LOTE (padrão 20).
 import { getStore } from "@netlify/blobs";
+import { CORS_SITE, igual } from "../lib/seguranca.mjs";
 
 const CORS = {
-  "access-control-allow-origin": "*",
-  "access-control-allow-headers": "authorization, content-type",
+  ...CORS_SITE,
   "access-control-allow-methods": "GET, POST, OPTIONS",
 };
 const json = (status, body) =>
@@ -87,7 +87,7 @@ export default async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   const token = process.env.LEADS_TOKEN;
   const enviado = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!token || enviado !== token) return json(401, { erro: "não autorizado" });
+  if (!token || !igual(enviado, token)) return json(401, { erro: "não autorizado" });
 
   const fila = getStore({ name: "wa_fila", consistency: "strong" });
   const leads = getStore({ name: "leads", consistency: "strong" });

@@ -37,6 +37,17 @@ def lk(u):
 
 
 SITE = J('site.json')
+import json as _json
+LD_ORG = '<script type="application/ld+json">' + _json.dumps({
+  "@context": "https://schema.org",
+  "@graph": [
+    {"@type": "ProfessionalService", "@id": URL + "#org", "name": "Walker Consultoria Educacional", "url": URL,
+     "logo": URL + "marca-wn-200.png", "email": SITE.get("email", ""),
+     "founder": {"@type": "Person", "name": "Walker Nascimento", "jobTitle": "Consultor em regulação e governança do ensino superior",
+                 "sameAs": ["https://www.linkedin.com/in/walker-nascimento/", "https://www.instagram.com/walker.nascimento"]}},
+    {"@type": "WebSite", "name": "Walker Consultoria Educacional", "url": URL, "inLanguage": "pt-BR"}
+  ]}, ensure_ascii=False) + '</script>'
+
 IX = open(os.path.join(FONTE, 'index.html'), encoding='utf-8').read()
 CU = open(os.path.join(FONTE, 'cursos.html'), encoding='utf-8').read()
 FAVICON = '<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="icon" type="image/png" sizes="64x64" href="/favicon-64.png">'
@@ -155,6 +166,7 @@ def page(fname, title, desc, body, active=None, tail='', head='', noindex=False)
 <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <script>try{{var t=localStorage.getItem("tema");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}}catch(e){{}}(function(){{var h=location.hash;if(/(invite|recovery)_token=/.test(h)&&location.pathname.indexOf("/acesso")!==0)location.replace("/acesso/"+h)}})();</script>
 <link rel="stylesheet" href="/style.css">
+{LD_ORG}
 {head}
 </head>
 <body>
