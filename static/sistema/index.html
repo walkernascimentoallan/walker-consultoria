@@ -142,7 +142,7 @@ function ouvir(col, next, error) {
 
 const SITUACOES = ['Cursando', 'Aprovado', 'Reprovado', 'Progressão Parcial', 'Concluído'];
 const STATUS_ALUNO = ['Ativo', 'Trancado', 'Concluído', 'Desligado'];
-const VIEWS = { painel: 'Painel', funil: 'Funil', cursos: 'Cursos', alunos: 'Alunos', matriculas: 'Matrículas', carteirinha: 'Carteirinha', prontuario: 'Prontuário', dados: 'Dados' };
+const VIEWS = { painel: 'Painel', funil: 'Funil', cursos: 'Cursos', alunos: 'Alunos', matriculas: 'Matrículas', carteirinha: 'Carteirinha', prontuario: 'Prontuário', historico: 'Histórico', dados: 'Dados' };
 const CONFIG_PATH = 'config/geral';
 const COLS = ['cursos', 'alunos', 'matriculas'];
 
@@ -548,7 +548,7 @@ function graficosFunil() {
     <div class="card"><h2>Leads por origem</h2><table>${linhasOrig || '<tr><td class="muted">Sem dados.</td></tr>'}</table></div>`;
 }
 
-const VIEW_FN = { painel: renderPainel, funil: renderFunil, cursos: renderCursos, alunos: renderAlunos, matriculas: renderMatriculas, carteirinha: renderCarteirinha, prontuario: renderProntuario, dados: renderDados };
+const VIEW_FN = { painel: renderPainel, funil: renderFunil, cursos: renderCursos, alunos: renderAlunos, matriculas: renderMatriculas, carteirinha: renderCarteirinha, prontuario: renderProntuario, historico: renderHistorico, dados: renderDados };
 
 function render() {
   if (!store || !COLS.every(c => loaded[c])) return;
@@ -675,9 +675,72 @@ function renderProntuario() {
     </div>`;
 }
 
+
+// ---------- Histórico ----------
+function codigoVerificacao(texto) {
+  let h = 5381;
+  for (const ch of texto) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0;
+  return h.toString(36).toUpperCase().padStart(8, '0');
+}
+
+function renderHistorico() {
+  if (!state.alunos.length) return '<div class="card"><p class="muted">Cadastre alunos primeiro.</p></div>';
+  if (!alunoById(selAluno)) selAluno = state.alunos[0].id;
+  const a = alunoById(selAluno);
+  const curso = cursoById(a.cursoId);
+  const mats = state.matriculas.filter(m => m.alunoId === a.id);
+  const opts = state.alunos.map(x => `<option value="${x.id}" ${x.id === a.id ? 'selected' : ''}>${esc(x.nome)} (${esc(x.matricula)})</option>`).join('');
+  return `
+    <div id="msg"></div>
+    <div class="card"><form class="row"><label>Aluno<select id="selAluno">${opts}</select></label></form></div>
+    <div class="card">
+      <h2>Histórico acadêmico</h2>
+      <table>
+        <tr><th>Disciplina</th><th>Período letivo</th><th>Carga horária</th><th>Situação</th></tr>
+        ${mats.map(m => { const d = discById(m.disciplinaId); return `<tr><td>${esc(d ? d.nome : '(removida)')}</td><td>${esc(m.periodoLetivo || '—')}</td><td>${esc(d ? d.ch : '—')} h</td><td>${esc(m.situacao)}</td></tr>`; }).join('') || '<tr><td colspan="4" class="muted">Sem matrículas.</td></tr>'}
+      </table>
+      <div class="row" style="margin-top:12px">
+        <button class="primary" id="gerarHistorico">Gerar histórico em PDF</button>
+      </div>
+      <p class="muted">Abre a janela de impressão. Escolha "Salvar como PDF".</p>
+    </div>`;
+}
+
+function gerarHistorico() {
+  const a = alunoById(selAluno);
+  const curso = cursoById(a.cursoId);
+  const mats = state.matriculas.filter(m => m.alunoId === a.id);
+  const hoje = new Date().toLocaleDateString('pt-BR');
+  const codigo = codigoVerificacao(a.matricula + '|' + hoje);
+  const linhas = mats.map(m => {
+    const d = discById(m.disciplinaId);
+    return `<tr><td>${esc(d ? d.nome : '(removida)')}</td><td>${esc(m.periodoLetivo || '—')}</td><td>${esc(d ? d.ch : '—')} h</td><td>${esc(m.situacao)}</td></tr>`;
+  }).join('');
+  const w = window.open('', '_blank');
+  w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Histórico ${esc(a.matricula)}</title>
+    <style>
+      body { font-family: "Albert Sans", system-ui, sans-serif; color:#142b2d; margin:24px; font-size:11pt; }
+      header { display:flex; justify-content:space-between; align-items:center; border-bottom:3px solid #c9a24a; padding-bottom:8px; }
+      header img { height:40px; }
+      h1 { font-size:15pt; color:#0e3b3d; margin:16px 0 8px; }
+      table { width:100%; border-collapse:collapse; margin-top:8px; }
+      th, td { text-align:left; padding:6px 8px; border-bottom:1px solid #ddd; }
+      th { background:#f4f4f4; }
+      .rodape { margin-top:24px; font-size:9pt; color:#555; }
+    </style></head><body>
+    <header><img src="${CART_LOGO}" alt="Walker Consultoria Educacional"><b>Histórico acadêmico</b></header>
+    <h1>${esc(a.nome)}</h1>
+    <p>Matrícula ${esc(a.matricula)} · ${esc(curso ? curso.nome : '')} · ${esc(curso ? curso.nivel : '')} · Situação: ${esc(a.status)}</p>
+    <table><tr><th>Disciplina</th><th>Período letivo</th><th>Carga horária</th><th>Situação</th></tr>${linhas || '<tr><td colspan="4">Sem registros.</td></tr>'}</table>
+    <p class="rodape">Emitido em ${esc(hoje)}. Código de verificação: ${codigo}.</p>
+    <script>window.onload = () => window.print();<\/script></body></html>`);
+  w.document.close();
+}
+
 // ---------- Eventos ----------
 document.addEventListener('click', async e => {
   if (e.target.closest('#gerarCarteirinhas')) { gerarCarteirinhas(); return; }
+  if (e.target.closest('#gerarHistorico')) { gerarHistorico(); return; }
   const aba = e.target.closest('[data-aba]');
   if (aba) { abaProntuario = aba.dataset.aba; render(); return; }
   const nav = e.target.closest('[data-v]');
