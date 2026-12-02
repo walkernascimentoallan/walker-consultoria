@@ -56,6 +56,11 @@ form{display:grid;gap:14px}
 #logado{text-align:center;display:grid;gap:12px}
 #logado[hidden]{display:none}
 #logado p{margin:0;color:var(--soft);font-size:14px}
+.sistemas{display:grid;gap:10px}
+.cartao-sistema{display:grid;gap:2px;text-align:left;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--field);color:var(--ink);text-decoration:none}
+.cartao-sistema strong{color:var(--goldtx);font-size:16px}
+.cartao-sistema span{color:var(--soft);font-size:14px}
+.cartao-sistema:hover,.cartao-sistema:focus-visible{border-color:var(--gold);outline:3px solid var(--gold);outline-offset:2px}
 footer{text-align:center;font-size:12px;color:var(--soft);padding:14px;position:relative;z-index:1}
 @media(max-width:480px){.campo{grid-template-columns:1fr;gap:4px}.campo label{text-align:left}}
 </style>
@@ -126,9 +131,10 @@ footer{text-align:center;font-size:12px;color:var(--soft);padding:14px;position:
 
     <!-- Conectado -->
     <div id="logado" hidden>
-      <p class="titulo">CONECTADO</p>
+      <p class="titulo">ESCOLHA ONDE ENTRAR</p>
       <p id="quem"></p>
-      <button class="btn largo" id="abrir" type="button">Abrir o funil de leads</button>
+      <div id="sistemas" class="sistemas"></div>
+      <p id="semSistemas" hidden>Seu perfil ainda não tem sistemas liberados. Fale com a administração.</p>
       <button class="btn sec largo" id="sair" type="button">Sair</button>
     </div>
 
@@ -187,10 +193,41 @@ footer{text-align:center;font-size:12px;color:var(--soft);padding:14px;position:
   };
   const limparSessao = () => { document.cookie = 'nf_jwt=; Path=/; Secure; SameSite=Lax; Max-Age=0'; };
 
+  // Sistemas disponíveis. Cada um libera o acesso só para os perfis listados
+  // (o mesmo perfil que as regras de /sistema/* e /funil/* exigem no _redirects).
+  const SISTEMAS = [
+    { nome: 'Funil de leads', caminho: '/funil/', descricao: 'Captação, etapas e conversão de contatos.', perfis: ['admin', 'secretaria', 'coordenacao'] },
+    { nome: 'Gestão Acadêmica', caminho: '/sistema/', descricao: 'Cursos, alunos, matrículas e progressão.', perfis: ['admin', 'secretaria', 'coordenacao'] }
+  ];
+
+  const sistemasDo = (usuario) => {
+    const perfis = (usuario.app_metadata && usuario.app_metadata.roles) || [];
+    return SISTEMAS.filter(s => s.perfis.some(p => perfis.includes(p)));
+  };
+
+  const montarCartoes = (usuario) => {
+    const area = $('sistemas');
+    area.textContent = '';
+    const liberados = sistemasDo(usuario);
+    liberados.forEach(s => {
+      const a = document.createElement('a');
+      a.className = 'cartao-sistema';
+      a.href = s.caminho;
+      const t = document.createElement('strong');
+      t.textContent = s.nome;
+      const d = document.createElement('span');
+      d.textContent = s.descricao;
+      a.append(t, d);
+      area.append(a);
+    });
+    $('semSistemas').hidden = liberados.length > 0;
+  };
+
   const mostrarUsuario = (usuario) => {
     if (!usuario) { limparSessao(); mostrarPainel('painelEntrar'); return; }
     gravarSessao();
     $('quem').textContent = usuario.email || '';
+    montarCartoes(usuario);
     mostrarPainel('logado');
   };
 
@@ -276,7 +313,6 @@ footer{text-align:center;font-size:12px;color:var(--soft);padding:14px;position:
 
   $('sair').addEventListener('click', () => { netlifyIdentity.logout(); });
   netlifyIdentity.on('logout', () => { mostrarPainel('painelEntrar'); msg('Você saiu do sistema.', 'ok'); });
-  $('abrir').addEventListener('click', () => { location.href = '/funil/'; });
 })();
 </script>
 </body>
