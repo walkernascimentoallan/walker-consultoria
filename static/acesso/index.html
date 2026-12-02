@@ -14,13 +14,14 @@
 :root{color-scheme:light dark;
   --bg:light-dark(#f6f7f4,#081f20);--panel:light-dark(#ffffff,#0b2627);--ink:light-dark(#10292a,#e6efee);
   --soft:light-dark(#4b6463,#a6bdbb);--line:light-dark(#cfd8d6,#2a4a4b);--field:light-dark(#ffffff,#081f20);
-  --gold:#c9a24a;--goldtx:light-dark(#8a6a1e,#d9b866);--err:light-dark(#b42318,#ffb4aa)}
+  --gold:#c9a24a;--goldtx:light-dark(#8a6a1e,#d9b866);--err:light-dark(#b42318,#ffb4aa);--ok:light-dark(#166534,#bfe8cd)}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.5 "Albert Sans",system-ui,sans-serif;position:relative;overflow-x:hidden;display:flex;flex-direction:column}
-/* marca d'água ao fundo, como na tela de referência */
-body::before{content:"";position:fixed;right:-6vw;bottom:-6vw;width:62vmin;height:62vmin;background:url("/marca-wn-200.png") center/contain no-repeat;opacity:.07;pointer-events:none}
+body::before{content:"";position:fixed;right:-6vw;bottom:-6vw;width:62vmin;height:62vmin;background:url("/acesso/logo-wn.png") center/contain no-repeat;opacity:.07;pointer-events:none}
+/* esconde o modal padrão do Netlify: a tela de acesso é toda desta página */
+.netlify-identity-modal,.netlify-identity-widget,.netlify-identity-backdrop{display:none!important}
 header.top{display:flex;justify-content:flex-end;padding:16px 20px;position:relative;z-index:1}
 .theme-btn{background:transparent;border:1px solid var(--line);color:var(--ink);width:40px;height:40px;border-radius:999px;cursor:pointer;display:grid;place-items:center}
 .theme-btn svg{width:18px;height:18px}
@@ -30,12 +31,14 @@ header.top{display:flex;justify-content:flex-end;padding:16px 20px;position:rela
 .theme-btn:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 main{flex:1;display:grid;place-items:center;padding:8px 20px 40px;position:relative;z-index:1}
 .box{width:100%;max-width:380px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:28px 28px 24px;box-shadow:0 14px 34px -22px rgba(16,41,42,.4)}
-.logo{display:block;margin:0 auto 8px;width:96px;height:96px}
+.logo{display:block;margin:0 auto 14px;width:112px;height:112px;border-radius:50%;background:#142b2d;padding:6px;box-shadow:0 0 0 1px #c9a24a55}
 .titulo{text-align:center;font-weight:800;font-size:18px;margin:0 0 4px;letter-spacing:.02em}
 .sub{text-align:center;color:var(--soft);font-size:13px;margin:0 0 22px}
 form{display:grid;gap:14px}
 .campo{display:grid;grid-template-columns:86px 1fr;align-items:center;gap:10px}
+.campo.solo{grid-template-columns:1fr;gap:6px}
 .campo label{font-size:14px;color:var(--soft);text-align:right}
+.campo.solo label{text-align:left}
 .campo input{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--ink);font:15px "Albert Sans",system-ui,sans-serif}
 .acoes{display:flex;justify-content:flex-end;gap:10px;margin-top:6px}
 .btn{min-width:96px;padding:9px 16px;border-radius:6px;font:700 15px "Albert Sans",system-ui,sans-serif;cursor:pointer;border:1px solid var(--gold);background:var(--gold);color:#10292a}
@@ -43,21 +46,18 @@ form{display:grid;gap:14px}
 .btn.sec{background:transparent;color:var(--ink);border-color:var(--line)}
 .btn.sec:hover{border-color:var(--gold);background:transparent}
 .btn:disabled{opacity:.6;cursor:default}
+.btn.largo{width:100%}
 .links{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:16px;font-size:13px}
 .links button{background:none;border:0;padding:0;color:var(--goldtx);cursor:pointer;font:inherit;text-decoration:underline}
 #msg{min-height:20px;margin:14px 0 0;font-size:14px;text-align:center}
 #msg.err{color:var(--err)}
-#msg.ok{color:var(--goldtx)}
+#msg.ok{color:var(--ok)}
+.painel[hidden]{display:none}
+.voltar{display:block;margin:14px auto 0;background:none;border:0;color:var(--goldtx);cursor:pointer;font:inherit;text-decoration:underline}
 #logado{text-align:center;display:grid;gap:12px}
 #logado p{margin:0;color:var(--soft);font-size:14px}
 footer{text-align:center;font-size:12px;color:var(--soft);padding:14px;position:relative;z-index:1}
 @media(max-width:480px){.campo{grid-template-columns:1fr;gap:4px}.campo label{text-align:left}}
-/* widget do Netlify Identity (convite, senha esquecida) com a identidade do site */
-.netlify-identity-widget{background:var(--panel)!important;color:var(--ink)!important;border-radius:14px!important;font-family:"Albert Sans",system-ui,sans-serif!important}
-.netlify-identity-widget h1,.netlify-identity-widget h2,.netlify-identity-widget h3{color:var(--ink)!important}
-.netlify-identity-widget input{background:var(--field)!important;color:var(--ink)!important;border:1px solid var(--line)!important;border-radius:6px!important}
-.netlify-identity-widget .netlify-identity-button,.netlify-identity-widget button[type=submit]{background:var(--gold)!important;color:#10292a!important;border-radius:6px!important;font-weight:700!important}
-.netlify-identity-widget a{color:var(--goldtx)!important}
 </style>
 </head>
 <body>
@@ -70,11 +70,12 @@ footer{text-align:center;font-size:12px;color:var(--soft);padding:14px;position:
 
 <main>
   <section class="box" aria-labelledby="titulo">
-    <div id="deslogado">
-      <img class="logo" src="/marca-wn-200.png" alt="Walker Consultoria Educacional">
-      <p class="titulo" id="titulo">WALKER CONSULTORIA EDUCACIONAL</p>
-      <p class="sub">Acesso restrito a pessoas autorizadas</p>
+    <img class="logo" src="/acesso/logo-wn.png" alt="Logo Walker Consultoria Educacional" width="112" height="112">
+    <p class="titulo" id="titulo">WALKER CONSULTORIA EDUCACIONAL</p>
 
+    <!-- Entrar -->
+    <div id="painelEntrar" class="painel">
+      <p class="sub">Acesso restrito a pessoas autorizadas</p>
       <form id="fLogin" novalidate>
         <div class="campo">
           <label for="usuario">Usuário</label>
@@ -90,17 +91,45 @@ footer{text-align:center;font-size:12px;color:var(--soft);padding:14px;position:
         </div>
       </form>
       <div class="links">
-        <button type="button" id="esqueci">Esqueci minha senha</button>
-        <button type="button" id="convite">Tenho um convite</button>
+        <button type="button" id="irEsqueci">Esqueci minha senha</button>
       </div>
     </div>
 
+    <!-- Esqueci a senha -->
+    <div id="painelEsqueci" class="painel" hidden>
+      <p class="sub">Informe o e-mail da sua conta. Vamos enviar um link para você criar uma nova senha.</p>
+      <form id="fEsqueci" novalidate>
+        <div class="campo solo">
+          <label for="emailRec">E-mail</label>
+          <input id="emailRec" type="email" autocomplete="email" required>
+        </div>
+        <button class="btn largo" id="enviarRec" type="submit">Enviar link</button>
+      </form>
+      <button class="voltar" type="button" id="voltarEntrar">Voltar para entrar</button>
+    </div>
+
+    <!-- Criar senha (vem do convite ou do link de recuperação) -->
+    <div id="painelSenha" class="painel" hidden>
+      <p class="sub">Crie a sua senha para acessar o sistema. Use pelo menos 8 caracteres.</p>
+      <form id="fSenha" novalidate>
+        <div class="campo solo">
+          <label for="novaSenha">Nova senha</label>
+          <input id="novaSenha" type="password" autocomplete="new-password" minlength="8" required>
+        </div>
+        <div class="campo solo">
+          <label for="confirmaSenha">Confirme a senha</label>
+          <input id="confirmaSenha" type="password" autocomplete="new-password" minlength="8" required>
+        </div>
+        <button class="btn largo" id="salvarSenha" type="submit">Salvar senha e entrar</button>
+      </form>
+    </div>
+
+    <!-- Conectado -->
     <div id="logado" hidden>
-      <img class="logo" src="/marca-wn-200.png" alt="Walker Consultoria Educacional">
       <p class="titulo">CONECTADO</p>
       <p id="quem"></p>
-      <button class="btn" id="abrir" type="button">Abrir o funil de leads</button>
-      <button class="btn sec" id="sair" type="button">Sair</button>
+      <button class="btn largo" id="abrir" type="button">Abrir o funil de leads</button>
+      <button class="btn sec largo" id="sair" type="button">Sair</button>
     </div>
 
     <p id="msg" role="status" aria-live="polite"></p>
@@ -112,9 +141,11 @@ footer{text-align:center;font-size:12px;color:var(--soft);padding:14px;position:
 <script src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
 <script>
 (() => {
-  // Tema: mesma chave do site (localStorage "tema")
+  const $ = id => document.getElementById(id);
   const html = document.documentElement;
-  const tb = document.getElementById('tema');
+
+  // Tema: mesma chave do site (localStorage "tema")
+  const tb = $('tema');
   const syncTema = () => {
     const escuro = html.dataset.theme === 'dark';
     tb.setAttribute('aria-label', escuro ? 'Ativar modo claro' : 'Ativar modo noturno');
@@ -127,26 +158,46 @@ footer{text-align:center;font-size:12px;color:var(--soft);padding:14px;position:
     syncTema();
   });
 
-  const $ = id => document.getElementById(id);
   const msg = (texto, tipo) => { const m = $('msg'); m.textContent = texto || ''; m.className = tipo || ''; };
-  const mostrar = (usuario) => {
-    $('deslogado').hidden = !!usuario;
-    $('logado').hidden = !usuario;
-    if (usuario) $('quem').textContent = usuario.email || '';
+  const mostrarPainel = (id) => {
+    ['painelEntrar', 'painelEsqueci', 'painelSenha', 'logado'].forEach(p => { $(p).hidden = p !== id; });
+    document.querySelector('.titulo').hidden = id === 'logado' ? false : false;
+    msg('', '');
   };
+
+  // Captura o token do convite ou da recuperação ANTES de o Netlify limpar o endereço
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const tokenConvite = hash.get('invite_token');
+  const tokenRecuperacao = hash.get('recovery_token');
+  if (tokenConvite || tokenRecuperacao) history.replaceState(null, '', location.pathname);
 
   if (!window.netlifyIdentity) {
     msg('Não foi possível carregar o acesso. Recarregue a página.', 'err');
     return;
   }
+  const gt = netlifyIdentity.gotrue;
 
-  netlifyIdentity.on('init', mostrar);
-  netlifyIdentity.on('login', (usuario) => { mostrar(usuario); netlifyIdentity.close(); msg('Entrada confirmada.', 'ok'); });
-  netlifyIdentity.on('logout', () => { mostrar(null); msg('Você saiu do sistema.', 'ok'); });
-  netlifyIdentity.on('error', () => msg('Usuário ou senha incorretos. Confira e tente de novo.', 'err'));
   netlifyIdentity.init();
 
-  // Entrar: usuário e senha direto na página
+  const mostrarUsuario = (usuario) => {
+    if (!usuario) { mostrarPainel('painelEntrar'); return; }
+    $('quem').textContent = usuario.email || '';
+    mostrarPainel('logado');
+  };
+
+  // Estado inicial: só mostra "conectado" se houver sessão de verdade
+  const atual = netlifyIdentity.currentUser();
+  if (tokenConvite) {
+    mostrarPainel('painelSenha');
+    msg('Bem-vindo. Crie sua senha para continuar.', 'ok');
+  } else if (tokenRecuperacao) {
+    mostrarPainel('painelSenha');
+    msg('Crie a sua nova senha.', 'ok');
+  } else {
+    mostrarUsuario(atual);
+  }
+
+  // Entrar com usuário e senha
   $('fLogin').addEventListener('submit', async (e) => {
     e.preventDefault();
     const email = $('usuario').value.trim();
@@ -156,26 +207,66 @@ footer{text-align:center;font-size:12px;color:var(--soft);padding:14px;position:
     btn.disabled = true;
     msg('Entrando...', '');
     try {
-      await netlifyIdentity.gotrue.login(email, senha, true);
+      await gt.login(email, senha, true);
       $('senha').value = '';
-      const usuario = netlifyIdentity.currentUser();
-      mostrar(usuario);
-      msg('Entrada confirmada.', 'ok');
+      mostrarUsuario(netlifyIdentity.currentUser());
     } catch (err) {
       msg('Usuário ou senha incorretos. Confira e tente de novo.', 'err');
     } finally {
       btn.disabled = false;
     }
   });
-
-  // Cancelar: limpa os campos
   $('cancelar').addEventListener('click', () => { $('usuario').value = ''; $('senha').value = ''; msg('', ''); });
 
-  // Esqueci a senha e convite: fluxo oficial do Netlify Identity
-  $('esqueci').addEventListener('click', () => netlifyIdentity.open('login'));
-  $('convite').addEventListener('click', () => netlifyIdentity.open('signup'));
+  // Esqueci a senha: envia o link de recuperação
+  $('irEsqueci').addEventListener('click', () => { $('emailRec').value = $('usuario').value.trim(); mostrarPainel('painelEsqueci'); });
+  $('voltarEntrar').addEventListener('click', () => mostrarPainel('painelEntrar'));
+  $('fEsqueci').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = $('emailRec').value.trim();
+    if (!email) { msg('Informe o e-mail.', 'err'); return; }
+    const btn = $('enviarRec');
+    btn.disabled = true;
+    try {
+      await gt.requestPasswordRecovery(email);
+      msg('Se o e-mail estiver cadastrado, o link chegará em alguns minutos. Confira também o spam.', 'ok');
+    } catch (err) {
+      const limite = err && (err.status === 429 || /rate limit/i.test(err.message || ''));
+      msg(limite
+        ? 'Muitas tentativas seguidas. Aguarde cerca de uma hora e tente de novo.'
+        : 'Não foi possível enviar agora. Tente novamente mais tarde.', 'err');
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
-  $('sair').addEventListener('click', () => netlifyIdentity.logout());
+  // Criar senha: vem do convite ou do link de recuperação
+  $('fSenha').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const a = $('novaSenha').value, b = $('confirmaSenha').value;
+    if (a.length < 8) { msg('A senha precisa ter pelo menos 8 caracteres.', 'err'); return; }
+    if (a !== b) { msg('As senhas não são iguais.', 'err'); return; }
+    const btn = $('salvarSenha');
+    btn.disabled = true;
+    try {
+      if (tokenConvite) {
+        await gt.acceptInvite(tokenConvite, a, true);
+      } else {
+        const usuario = await gt.recover(tokenRecuperacao, true);
+        await usuario.update({ password: a });
+      }
+      $('novaSenha').value = ''; $('confirmaSenha').value = '';
+      mostrarUsuario(netlifyIdentity.currentUser());
+      msg('Senha criada. Você já está dentro do sistema.', 'ok');
+    } catch (err) {
+      msg('Não foi possível salvar a senha. O link pode ter expirado: peça um novo em "Esqueci minha senha".', 'err');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('sair').addEventListener('click', () => { netlifyIdentity.logout(); });
+  netlifyIdentity.on('logout', () => { mostrarPainel('painelEntrar'); msg('Você saiu do sistema.', 'ok'); });
   $('abrir').addEventListener('click', () => { location.href = '/funil/'; });
 })();
 </script>
