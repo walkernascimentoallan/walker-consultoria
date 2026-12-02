@@ -732,18 +732,20 @@ async function gerarHistorico() {
   w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Histórico ${esc(a.matricula)}</title>
     <style>
       body { font-family: "Albert Sans", system-ui, sans-serif; color:#142b2d; margin:24px; font-size:11pt; }
-      header { display:flex; justify-content:space-between; align-items:center; border-bottom:3px solid #c9a24a; padding-bottom:10px; }
-      .marca { display:flex; align-items:center; gap:10px; }
-      .simbolo { height:58px; }
-      .nome { height:30px; }
-      header b { color:#0e3b3d; font-size:12pt; letter-spacing:.02em; }
+      header { display:flex; justify-content:space-between; align-items:center; background:#0e3b3d; padding:12px 18px; border-bottom:3px solid #c9a24a; }
+      .marca { display:flex; align-items:center; gap:12px; }
+      .simbolo { height:64px; }
+      .nomeTexto { display:flex; flex-direction:column; line-height:1.15; color:#c9a24a; }
+      .nomeTexto b { font-size:12pt; letter-spacing:.06em; }
+      .nomeTexto span { font-size:8pt; letter-spacing:.3em; color:#fff; }
+      .titulo { color:#c9a24a; font-size:12pt; }
       h1 { font-size:15pt; color:#0e3b3d; margin:16px 0 8px; }
       table { width:100%; border-collapse:collapse; margin-top:8px; }
       th, td { text-align:left; padding:6px 8px; border-bottom:1px solid #ddd; }
       th { background:#f4f4f4; }
       .rodape { margin-top:24px; font-size:9pt; color:#555; }
     </style></head><body>
-    <header><div class="marca"><img src="${location.origin}/marca-wn-icone.png" alt="" class="simbolo"><img src="${location.origin}/${CART_LOGO}" alt="Walker Consultoria Educacional" class="nome"></div><b>Histórico acadêmico</b></header>
+    <header><div class="marca"><img src="${location.origin}/marca-wn-icone.png" alt="" class="simbolo"><div class="nomeTexto"><b>WALKER CONSULTORIA</b><span>EDUCACIONAL</span></div></div><b class="titulo">Histórico acadêmico</b></header>
     <h1>${esc(a.nome)}</h1>
     <p>Matrícula ${esc(a.matricula)} · ${esc(curso ? curso.nome : '')} · ${esc(curso ? curso.nivel : '')} · Situação: ${esc(a.status)}</p>
     <table><tr><th>Disciplina</th><th>Período letivo</th><th>Carga horária</th><th>Nota final</th><th>Situação</th></tr>${linhas || '<tr><td colspan="5">Sem registros.</td></tr>'}</table>
