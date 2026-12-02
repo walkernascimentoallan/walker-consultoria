@@ -19,7 +19,6 @@
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.5 "Albert Sans",system-ui,sans-serif;position:relative;overflow-x:hidden;display:flex;flex-direction:column}
-body::before{content:"";position:fixed;right:-6vw;bottom:-6vw;width:62vmin;height:62vmin;background:url("/acesso/logo-wn.png") center/contain no-repeat;opacity:.07;pointer-events:none}
 /* esconde o modal padrão do Netlify: a tela de acesso é toda desta página */
 .netlify-identity-modal,.netlify-identity-widget,.netlify-identity-backdrop{display:none!important}
 header.top{display:flex;justify-content:flex-end;padding:16px 20px;position:relative;z-index:1}
@@ -55,6 +54,7 @@ form{display:grid;gap:14px}
 .painel[hidden]{display:none}
 .voltar{display:block;margin:14px auto 0;background:none;border:0;color:var(--goldtx);cursor:pointer;font:inherit;text-decoration:underline}
 #logado{text-align:center;display:grid;gap:12px}
+#logado[hidden]{display:none}
 #logado p{margin:0;color:var(--soft);font-size:14px}
 footer{text-align:center;font-size:12px;color:var(--soft);padding:14px;position:relative;z-index:1}
 @media(max-width:480px){.campo{grid-template-columns:1fr;gap:4px}.campo label{text-align:left}}
