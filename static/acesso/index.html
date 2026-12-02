@@ -39,6 +39,14 @@ form{display:grid;gap:14px}
 .campo label{font-size:14px;color:var(--soft);text-align:right}
 .campo.solo label{text-align:left}
 .campo input{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--ink);font:15px "Albert Sans",system-ui,sans-serif}
+.senha-wrap{position:relative;width:100%}
+.senha-wrap input{padding-right:42px}
+.olho{position:absolute;right:4px;top:50%;transform:translateY(-50%);background:transparent;border:0;padding:6px;cursor:pointer;color:var(--soft);display:grid;place-items:center;border-radius:6px}
+.olho:hover{color:var(--ink)}
+.olho svg{width:20px;height:20px}
+.olho .fechado{display:none}
+.olho[aria-pressed=true] .aberto{display:none}
+.olho[aria-pressed=true] .fechado{display:block}
 .acoes{display:flex;justify-content:flex-end;gap:10px;margin-top:6px}
 .btn{min-width:96px;padding:9px 16px;border-radius:6px;font:700 15px "Albert Sans",system-ui,sans-serif;cursor:pointer;border:1px solid var(--gold);background:var(--gold);color:#10292a}
 .btn:hover{background:#d8b45e;border-color:#d8b45e}
@@ -148,6 +156,32 @@ footer{text-align:center;font-size:12px;color:var(--soft);padding:14px;position:
 <script>
 (() => {
   const $ = id => document.getElementById(id);
+
+  // Botão de olho: mostra ou esconde a senha em todos os campos de senha
+  const ICONE_OLHO = '<svg class="aberto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>'
+    + '<svg class="fechado" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17.94 17.94A10.9 10.9 0 0112 19c-7 0-11-7-11-7a19.8 19.8 0 014.22-5.06M9.9 4.24A10.9 10.9 0 0112 5c7 0 11 7 11 7a19.8 19.8 0 01-2.16 3.19M1 1l22 22"/></svg>';
+  document.querySelectorAll('input[type="password"]').forEach(campo => {
+    const invol = document.createElement('div');
+    invol.className = 'senha-wrap';
+    campo.parentNode.insertBefore(invol, campo);
+    invol.appendChild(campo);
+    const botao = document.createElement('button');
+    botao.type = 'button';
+    botao.className = 'olho';
+    botao.setAttribute('aria-label', 'Mostrar senha');
+    botao.setAttribute('aria-pressed', 'false');
+    botao.title = 'Mostrar senha';
+    botao.innerHTML = ICONE_OLHO;
+    botao.addEventListener('click', () => {
+      const mostrar = campo.type === 'password';
+      campo.type = mostrar ? 'text' : 'password';
+      botao.setAttribute('aria-pressed', String(mostrar));
+      botao.setAttribute('aria-label', mostrar ? 'Ocultar senha' : 'Mostrar senha');
+      botao.title = mostrar ? 'Ocultar senha' : 'Mostrar senha';
+      campo.focus();
+    });
+    invol.appendChild(botao);
+  });
   const html = document.documentElement;
 
   // Tema: mesma chave do site (localStorage "tema")
