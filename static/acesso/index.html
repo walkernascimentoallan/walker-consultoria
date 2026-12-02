@@ -20,7 +20,7 @@
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.5 "Albert Sans",system-ui,sans-serif;position:relative;overflow-x:hidden;display:flex;flex-direction:column}
 /* esconde o modal padrão do Netlify: a tela de acesso é toda desta página */
-.netlify-identity-modal,.netlify-identity-widget,.netlify-identity-backdrop{display:none!important}
+.netlify-identity-modal,.netlify-identity-widget,.netlify-identity-backdrop,#netlify-identity-widget,iframe[id^="netlify-identity"]{display:none!important;pointer-events:none!important;visibility:hidden!important}
 header.top{display:flex;justify-content:flex-end;padding:16px 20px;position:relative;z-index:1}
 .theme-btn{background:transparent;border:1px solid var(--line);color:var(--ink);width:40px;height:40px;border-radius:999px;cursor:pointer;display:grid;place-items:center}
 .theme-btn svg{width:18px;height:18px}
