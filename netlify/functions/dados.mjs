@@ -11,7 +11,7 @@ import { sessaoTemp } from "../lib/acesso-temp.mjs";
 const PERFIS = ["admin", "secretaria", "coordenacao"];
 const SITUACOES = ["Cursando", "Aprovado", "Reprovado", "Progressão Parcial", "Concluído"];
 const STATUS_ALUNO = ["Ativo", "Trancado", "Concluído", "Desligado"];
-const NIVEIS = ["Graduação", "Pós-graduação"];
+const NIVEIS = ["Graduação", "Pós-graduação", "Curso livre"];
 const COLS = ["cursos", "alunos", "matriculas", "config"];
 
 const json = (status, corpo) =>
