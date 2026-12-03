@@ -16,8 +16,12 @@
 body{margin:0;font-family:"Albert Sans",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
 header{background:var(--brand);color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
 header h1{font-size:18px;margin:0}
-nav{display:flex;gap:8px;flex-wrap:wrap}
-nav button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.25);padding:8px 10px;border-radius:8px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:84px;font-size:13px}
+.corpo{display:flex;align-items:stretch;min-height:calc(100vh - 70px)}
+#lateral{background:var(--brand);flex:0 0 132px;padding:12px 8px}
+#lateral nav{display:flex;flex-direction:column;gap:8px}
+main{flex:1;min-width:0}
+@media (max-width:760px){.corpo{flex-direction:column}#lateral{flex:none;padding:8px}#lateral nav{flex-direction:row;flex-wrap:wrap;justify-content:center}}
+nav button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.25);padding:10px 6px;border-radius:8px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;font-size:13px}
 nav button svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 nav button:hover{border-color:var(--gold)}
 nav button.on{background:var(--gold);border-color:var(--gold);color:#1d2330}
@@ -67,13 +71,12 @@ th{font-size:12px;color:var(--muted);font-weight:600}
 <body>
 <header>
   <h1>Gestão Acadêmica</h1>
-  <nav id="nav"></nav>
   <div class="topo">
     <button class="theme-btn" id="tema" type="button" aria-label="Ativar modo noturno" title="Modo noturno"><svg class="ic-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="currentColor"/></svg><svg class="ic-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     <button id="sair" type="button">Sair</button>
   </div>
 </header>
-<main id="main"><p class="muted">Carregando dados…</p></main>
+<div class="corpo"><aside id="lateral"><nav id="nav"></nav></aside><main id="main"><p class="muted">Carregando dados…</p></main></div>
 
 <script src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
 <script>
