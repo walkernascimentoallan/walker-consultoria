@@ -16,8 +16,10 @@
 body{margin:0;font-family:"Albert Sans",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
 header{background:var(--brand);color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
 header h1{font-size:18px;margin:0}
-nav{display:flex;gap:6px;flex-wrap:wrap}
-nav button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.35);padding:7px 12px;border-radius:6px;cursor:pointer}
+nav{display:flex;gap:8px;flex-wrap:wrap}
+nav button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.25);padding:8px 10px;border-radius:8px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:84px;font-size:13px}
+nav button svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav button:hover{border-color:var(--gold)}
 nav button.on{background:var(--gold);border-color:var(--gold);color:#1d2330}
 .topo{display:flex;gap:8px;align-items:center}
 .topo button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.35);padding:7px 12px;border-radius:6px;cursor:pointer}
@@ -153,6 +155,20 @@ const identidadeAluno = a => `RA ${a.ra || a.matricula} · ${a.nome} · CPF ${fo
 
 const SITUACOES = ['Cursando', 'Aprovado', 'Reprovado', 'Progressão Parcial', 'Concluído'];
 const STATUS_ALUNO = ['Ativo', 'Trancado', 'Concluído', 'Desligado'];
+// Ícones do menu (traço simples, mesmo estilo do menu do professor no SEI)
+const ICONES_MENU = {
+  painel: '<svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>',
+  funil: '<svg viewBox="0 0 24 24"><path d="M3 4h18l-7 9v6l-4 2v-8z"/></svg>',
+  cursos: '<svg viewBox="0 0 24 24"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5"/></svg>',
+  alunos: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.5 3.2-5.5 6.5-5.5s5.9 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 010 7"/><path d="M18 14.5c1.9.6 3.2 2.4 3.5 5.5"/></svg>',
+  matriculas: '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
+  material: '<svg viewBox="0 0 24 24"><path d="M4 4h10l4 4v12H4z"/><path d="M14 4v4h4"/><path d="M8 13h8M8 17h5"/></svg>',
+  carteirinha: '<svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2"/><circle cx="8" cy="11" r="2"/><path d="M5.5 16c.5-1.5 1.4-2 2.5-2s2 .5 2.5 2"/><path d="M14 10h4M14 14h3"/></svg>',
+  prontuario: '<svg viewBox="0 0 24 24"><path d="M6 3h9l3 3v15H6z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg>',
+  historico: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  diploma: '<svg viewBox="0 0 24 24"><path d="M3 5h18v11H3z"/><path d="M8 16l-1 5 3-2 3 2-1-5"/><path d="M7 9h10"/></svg>',
+  dados: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.5"/><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13"/><path d="M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5"/></svg>',
+};
 const VIEWS = { painel: 'Painel', funil: 'Funil', cursos: 'Cursos', alunos: 'Alunos', matriculas: 'Matrículas', carteirinha: 'Carteirinha', prontuario: 'Prontuário', historico: 'Histórico', diploma: 'Diploma', dados: 'Dados' };
 const CONFIG_PATH = 'config/geral';
 const COLS = ['cursos', 'alunos', 'matriculas'];
@@ -319,7 +335,7 @@ async function iniciar() {
 // ---------- Telas ----------
 function renderNav() {
   document.getElementById('nav').innerHTML = Object.entries(VIEWS)
-    .map(([k, v]) => `<button data-v="${k}" class="${view === k ? 'on' : ''}">${v}</button>`).join('');
+    .map(([k, v]) => `<button data-v="${k}" class="${view === k ? 'on' : ''}">${ICONES_MENU[k] || ''}<span>${v}</span></button>`).join('');
 }
 
 function renderPainel() {
