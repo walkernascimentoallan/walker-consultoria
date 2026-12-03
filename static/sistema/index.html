@@ -172,15 +172,15 @@ const ICONES_MENU = {
   diploma: '<svg viewBox="0 0 24 24"><path d="M3 5h18v11H3z"/><path d="M8 16l-1 5 3-2 3 2-1-5"/><path d="M7 9h10"/></svg>',
   dados: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.5"/><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13"/><path d="M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5"/></svg>',
 };
-const VIEWS = { painel: 'Painel', funil: 'Funil', cursos: 'Cursos', alunos: 'Alunos', matriculas: 'Matrículas', carteirinha: 'Carteirinha', prontuario: 'Prontuário', historico: 'Histórico', diploma: 'Diploma', dados: 'Dados' };
+const VIEWS = { painel: 'Painel', funil: 'Funil', cursos: 'Cursos', alunos: 'Alunos', matriculas: 'Matrículas', material: 'Material', carteirinha: 'Carteirinha', prontuario: 'Prontuário', historico: 'Histórico', diploma: 'Diploma', dados: 'Dados' };
 const CONFIG_PATH = 'config/geral';
-const COLS = ['cursos', 'alunos', 'matriculas'];
+const COLS = ['cursos', 'alunos', 'matriculas', 'materiais'];
 
 let view = 'painel';
 let selAluno = null;
 let store = null;               // namespace do db compartilhado
 let loaded = {};                // coleções que já responderam
-let state = { cursos: [], alunos: [], matriculas: [], config: { maxProgressao: 3 } };
+let state = { cursos: [], alunos: [], matriculas: [], materiais: [], config: { maxProgressao: 3 } };
 let loadTimer = null;
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -288,6 +288,15 @@ const acoes = {
   },
   async removeMat(id) {
     await removeDoc('matriculas', id);
+  },
+  async addMaterial(dados) {
+    await saveDoc('materiais', uid(), { ...dados, ativo: true, criadoEm: new Date().toISOString() });
+  },
+  async setMaterialAtivo(id, ativo) {
+    await patchDoc('materiais', id, { ativo });
+  },
+  async removeMaterial(id) {
+    await removeDoc('materiais', id);
   },
   async saveCfg(max) {
     await store.doc(CONFIG_PATH).set({ maxProgressao: max, ultimoRa: state.config.ultimoRa || 0 });
@@ -497,6 +506,61 @@ function renderMatriculas() {
     </div>`;
 }
 
+// Material didático: publicado no portal do aluno, do professor e/ou do coordenador. Link colado (até o arquivo ser hospedado).
+const DESTINOS_MATERIAL = [['aluno', 'Portal do aluno'], ['professor', 'Portal do professor'], ['coordenador', 'Portal do coordenador']];
+const TIPOS_MATERIAL = ['Aula', 'Apoio', 'Atividade', 'Prova', 'Banco de questões'];
+const UNIDADES_ENSINO = ['INSTITUTO TECNOLÓGICO BRASILEIRO - NATAL', 'INSTITUTO TECNOLÓGICO BRASILEIRO - SP', 'FACULDADE MICROLINS', 'FACULDADE PREPARA'];
+const NIVEIS_EDUCACIONAIS = ['Educação Infantil', 'Ensino Fundamental', 'Ensino Médio', 'Extensão', 'Sequencial', 'Graduação Tecnológica', 'Graduação', 'Pós-graduação', 'Pós-graduação (Stricto Sensu)', 'Técnico/Profissionalizante'];
+function renderMaterial() {
+  const disciplinas = state.cursos.flatMap(c => (c.disciplinas || []).map(d => ({ id: d.id, nome: d.nome, curso: c.nome })));
+  const opts = disciplinas.map(d => `<option value="${esc(d.id)}">${esc(d.nome)} (${esc(d.curso)})</option>`).join('');
+  const lista = [...state.materiais].sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || ''));
+  const nomeDisc = id => { const d = disciplinas.find(x => x.id === id); return d ? d.nome : '(removida)'; };
+  return `
+    <div id="msg"></div>
+    <div class="card">
+      <h2>Novo material didático</h2>
+      <form class="row" id="fMaterial">
+        <label>Acervo<select name="acervo">
+          <option value="academico">Acadêmico (por disciplina)</option>
+          <option value="backup">BackUp (por disciplina)</option>
+          <option value="institucional">Institucional (por unidade e nível)</option>
+        </select></label>
+        <label>Disciplina<select name="disciplinaId">${opts}</select></label>
+        <label>Unidade de ensino<select name="unidade">${UNIDADES_ENSINO.map(u => `<option>${esc(u)}</option>`).join('')}</select></label>
+        <label>Nível educacional<select name="nivel">${NIVEIS_EDUCACIONAIS.map(n => `<option>${esc(n)}</option>`).join('')}</select></label>
+        <label>Turma<input name="turma" placeholder="Ex.: 2027.1 - A"></label>
+        <label>Professor<input name="professor"></label>
+        <label>Tipo<select name="tipo">${TIPOS_MATERIAL.map(t => `<option>${esc(t)}</option>`).join('')}</select></label>
+        <label style="flex:2">Descrição<input name="descricao" required></label>
+        <label style="flex:2">Link do material<input name="link" type="url" placeholder="https://" required></label>
+        <fieldset style="border:0;padding:0"><legend class="muted">Disponibilizar em</legend>
+          ${DESTINOS_MATERIAL.map(([v, l]) => `<label style="display:inline-flex;gap:6px;margin-right:12px"><input type="checkbox" name="destino" value="${v}" ${v === 'aluno' ? 'checked' : ''}>${l}</label>`).join('')}
+        </fieldset>
+        <button class="primary" ${disciplinas.length ? '' : 'disabled'}>Adicionar</button>
+      </form>
+      ${disciplinas.length ? '' : '<p class="muted">Cadastre uma disciplina em Cursos antes de adicionar material.</p>'}
+    </div>
+    <div class="card">
+      <h2>Materiais cadastrados</h2>
+      <table>
+        <thead><tr><th>Disciplina</th><th>Descrição</th><th>Tipo</th><th>Turma</th><th>Disponível em</th><th>Situação</th><th></th></tr></thead>
+        <tbody>
+        ${lista.map(m => `<tr>
+          <td>${esc(nomeDisc(m.disciplinaId))}</td>
+          <td><a href="${esc(m.link)}" target="_blank" rel="noopener">${esc(m.descricao)}</a></td>
+          <td>${esc(m.tipo)}</td><td>${esc(m.turma || '—')}</td>
+          <td>${esc((m.destino || []).map(d => (DESTINOS_MATERIAL.find(x => x[0] === d) || [d, d])[1]).join(', ') || '—')}</td>
+          <td>${m.ativo ? 'Ativo' : 'Inativo'}</td>
+          <td>
+            <button class="ghost" data-mat-toggle="${m.id}" data-ativo="${m.ativo ? '1' : '0'}">${m.ativo ? 'Desativar' : 'Ativar'}</button>
+            <button class="danger" data-mat-del="${m.id}">Excluir</button>
+          </td></tr>`).join('') || '<tr><td colspan="7" class="muted">Nenhum material cadastrado.</td></tr>'}
+        </tbody>
+      </table>
+    </div>`;
+}
+
 function renderDados() {
   return `
     <div id="msg"></div>
@@ -589,7 +653,7 @@ function graficosFunil() {
     <div class="card"><h2>Leads por origem</h2><table>${linhasOrig || '<tr><td class="muted">Sem dados.</td></tr>'}</table></div>`;
 }
 
-const VIEW_FN = { painel: renderPainel, funil: renderFunil, cursos: renderCursos, alunos: renderAlunos, matriculas: renderMatriculas, carteirinha: renderCarteirinha, prontuario: renderProntuario, historico: renderHistorico, diploma: renderDiploma, dados: renderDados };
+const VIEW_FN = { painel: renderPainel, funil: renderFunil, cursos: renderCursos, alunos: renderAlunos, matriculas: renderMatriculas, material: renderMaterial, carteirinha: renderCarteirinha, prontuario: renderProntuario, historico: renderHistorico, diploma: renderDiploma, dados: renderDados };
 
 function render() {
   if (!store || !COLS.every(c => loaded[c])) return;
@@ -898,6 +962,10 @@ document.addEventListener('click', async e => {
     }
     return;
   }
+  const matToggle = e.target.closest('[data-mat-toggle]');
+  if (matToggle) { gravar(() => acoes.setMaterialAtivo(matToggle.dataset.matToggle, matToggle.dataset.ativo !== '1')); return; }
+  const matDel = e.target.closest('[data-mat-del]');
+  if (matDel) { if (confirm('Excluir este material?')) gravar(() => acoes.removeMaterial(matDel.dataset.matDel)); return; }
   const verAluno = e.target.closest('[data-ver-aluno]');
   if (verAluno) { selAluno = verAluno.dataset.verAluno; view = 'matriculas'; render(); return; }
 
@@ -1007,6 +1075,20 @@ document.addEventListener('submit', e => {
     const a = alunoById(selAluno);
     const lista = [...(a.ocorrencias || []), { data: new Date().toLocaleDateString('pt-BR'), texto: data.texto }];
     gravar(() => acoes.setOcorrencias(a.id, lista));
+    return;
+  }
+  if (f.id === 'fMaterial') {
+    const destino = [...f.querySelectorAll('input[name="destino"]:checked')].map(x => x.value);
+    const link = (data.link || '').trim();
+    const acervo = data.acervo || 'academico';
+    if (!/^https?:\/\//i.test(link)) { showMsg('Informe um link que comece com https://'); return; }
+    if (acervo !== 'institucional' && !data.disciplinaId) { showMsg('Escolha a disciplina.'); return; }
+    if (acervo === 'institucional' && !destino.length) { showMsg('Escolha pelo menos um lugar para disponibilizar.'); return; }
+    const base = { acervo, descricao: data.descricao.trim(), link, destino: acervo === 'institucional' ? destino : ['aluno'], ativo: true };
+    const dados = acervo === 'institucional'
+      ? { ...base, unidade: data.unidade, nivel: data.nivel }
+      : { ...base, disciplinaId: data.disciplinaId, turma: (data.turma || '').trim(), professor: (data.professor || '').trim(), tipo: data.tipo };
+    gravar(() => acoes.addMaterial(dados));
     return;
   }
   if (f.id === 'fAluno') {
