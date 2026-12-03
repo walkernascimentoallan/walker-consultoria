@@ -462,6 +462,16 @@ function renderProfessor() {
           <td>${esc(m.situacao)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nenhum aluno matriculado nesta turma. Matricule alunos em Matrículas, escolhendo a turma.</td></tr>'}
         </tbody>
       </table>
+    </div>
+    <div class="card">
+      <h2>Material da turma</h2>
+      <table>
+        <thead><tr><th>Descrição</th><th>Tipo</th><th>Link</th></tr></thead>
+        <tbody>
+        ${state.materiais.filter(m => m.acervo === 'academico' && m.disciplinaId === t.disciplinaId && (!m.turma || m.turma === t.codigo) && m.ativo !== false).map(m => `<tr>
+          <td>${esc(m.descricao)}</td><td>${esc(m.tipo || '—')}</td><td><a href="${esc(m.link)}" target="_blank" rel="noopener">Abrir</a></td></tr>`).join('') || '<tr><td colspan="3" class="muted">Nenhum material ativo para esta disciplina. Cadastre em Material.</td></tr>'}
+        </tbody>
+      </table>
     </div>` : ''}`;
 }
 
