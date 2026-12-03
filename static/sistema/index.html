@@ -758,7 +758,7 @@ async function gerarHistorico() {
       th { background:#f4f4f4; }
       .rodape { margin-top:24px; font-size:9pt; color:#555; }
     </style></head><body>
-    <header><div class="marca"><img src="${location.origin}/marca-wn-icone.png" alt="" class="simbolo"><div class="nomeTexto"><b>WALKER CONSULTORIA</b><span>EDUCACIONAL</span></div></div><b class="titulo">Histórico acadêmico</b></header>
+    <header class="cab-logo"><img src="${location.origin}/marca-cabecalho.png" alt="Walker Consultoria Educacional"><b class="titulo">Histórico acadêmico</b></header>
     <h1>${esc(a.nome)}</h1>
     <p>${esc(identidadeAluno(a))} · ${esc(curso ? curso.nome : '')} · ${esc(curso ? curso.nivel : '')} · Situação: ${esc(a.status)}</p>
     <table><tr><th>Disciplina</th><th>Período letivo</th><th>Carga horária</th><th>Nota final</th><th>Situação</th></tr>${linhas || '<tr><td colspan="5">Sem registros.</td></tr>'}</table>
@@ -812,7 +812,7 @@ async function emitirDiploma() {
       .nome { font-size:18pt; font-weight:700; }
       .rodape { margin-top:48px; font-size:9pt; color:#555; }
     </style></head><body>
-    <header><img src="${location.origin}/marca-wn-icone.png" alt="" class="simbolo"><div class="nomeTexto"><b>WALKER CONSULTORIA</b><span>EDUCACIONAL</span></div></header>
+    <header class="cab-logo"><img src="${location.origin}/marca-cabecalho.png" alt="Walker Consultoria Educacional"></header>
     <main>
       <h1>Diploma</h1>
       <p>Confere o título de</p>
