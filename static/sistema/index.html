@@ -164,6 +164,7 @@ const ICONES_MENU = {
   funil: '<svg viewBox="0 0 24 24"><path d="M3 4h18l-7 9v6l-4 2v-8z"/></svg>',
   cursos: '<svg viewBox="0 0 24 24"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5"/></svg>',
   alunos: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.5 3.2-5.5 6.5-5.5s5.9 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 010 7"/><path d="M18 14.5c1.9.6 3.2 2.4 3.5 5.5"/></svg>',
+  professor: '<svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3.5"/><path d="M5 20c.7-3.7 3.4-5.8 7-5.8s6.3 2.1 7 5.8"/><path d="M16.5 12.5l2 2 3.5-3.5"/></svg>',
   turmas: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5M16 4v5"/></svg>',
   matriculas: '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
   material: '<svg viewBox="0 0 24 24"><path d="M4 4h10l4 4v12H4z"/><path d="M14 4v4h4"/><path d="M8 13h8M8 17h5"/></svg>',
@@ -173,7 +174,7 @@ const ICONES_MENU = {
   diploma: '<svg viewBox="0 0 24 24"><path d="M3 5h18v11H3z"/><path d="M8 16l-1 5 3-2 3 2-1-5"/><path d="M7 9h10"/></svg>',
   dados: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.5"/><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13"/><path d="M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5"/></svg>',
 };
-const VIEWS = { painel: 'Painel', funil: 'Funil', cursos: 'Cursos', alunos: 'Alunos', turmas: 'Turmas', matriculas: 'Matrículas', material: 'Material', carteirinha: 'Carteirinha', prontuario: 'Prontuário', historico: 'Histórico', diploma: 'Diploma', dados: 'Dados' };
+const VIEWS = { painel: 'Painel', funil: 'Funil', cursos: 'Cursos', alunos: 'Alunos', turmas: 'Turmas', professor: 'Área do professor', matriculas: 'Matrículas', material: 'Material', carteirinha: 'Carteirinha', prontuario: 'Prontuário', historico: 'Histórico', diploma: 'Diploma', dados: 'Dados' };
 const CONFIG_PATH = 'config/geral';
 const COLS = ['cursos', 'alunos', 'matriculas', 'materiais', 'turmas'];
 
@@ -432,6 +433,38 @@ function renderTurmas() {
     </div>`;
 }
 
+// Área do professor: escolhe a turma, vê os alunos matriculados e lança a nota (salva ao sair do campo).
+let turmaProf = null;
+function renderProfessor() {
+  const lista = [...state.turmas].sort((a, b) => (a.codigo || '').localeCompare(b.codigo || ''));
+  if (!turmaProf || !state.turmas.some(t => t.id === turmaProf)) turmaProf = lista[0] ? lista[0].id : null;
+  const t = state.turmas.find(x => x.id === turmaProf);
+  const curso = t && state.cursos.find(c => c.id === t.cursoId);
+  const disc = curso && (curso.disciplinas || []).find(d => d.id === t.disciplinaId);
+  const mats = t ? state.matriculas.filter(m => m.turmaId === t.id) : [];
+  const nomeAluno = id => { const a = alunoById(id); return a ? a.nome : '(removido)'; };
+  const raAluno = id => { const a = alunoById(id); return a ? (a.ra || a.matricula) : '—'; };
+  return `
+    <div id="msg"></div>
+    <div class="card">
+      <h2>Área do professor</h2>
+      <label>Turma<select id="turmaProf">${lista.map(x => `<option value="${esc(x.id)}" ${x.id === turmaProf ? 'selected' : ''}>${esc(x.codigo)} · ${esc((state.cursos.find(c => c.id === x.cursoId) || {}).nome || '')} · ${esc(x.periodoLetivo)}</option>`).join('')}</select></label>
+      ${t ? `<p class="muted">Disciplina: ${esc(disc ? disc.nome : '(removida)')} · Professor: ${esc(t.professor || '—')} · Período: ${esc(t.periodoLetivo)}</p>` : '<p class="muted">Cadastre uma turma em Turmas para começar.</p>'}
+    </div>
+    ${t ? `<div class="card">
+      <h2>Registrar nota</h2>
+      <table>
+        <thead><tr><th>RA</th><th>Aluno</th><th>Nota (0 a 10)</th><th>Situação</th></tr></thead>
+        <tbody>
+        ${mats.map(m => `<tr>
+          <td>${esc(raAluno(m.alunoId))}</td><td>${esc(nomeAluno(m.alunoId))}</td>
+          <td><input type="number" min="0" max="10" step="0.1" data-nota="${m.id}" value="${m.nota ?? ''}" style="width:90px"></td>
+          <td>${esc(m.situacao)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nenhum aluno matriculado nesta turma. Matricule alunos em Matrículas, escolhendo a turma.</td></tr>'}
+        </tbody>
+      </table>
+    </div>` : ''}`;
+}
+
 function renderCursos() {
   const cursos = state.cursos.map(c => `
     <div class="card">
@@ -548,6 +581,7 @@ function renderMatriculas() {
       <h2>Nova matrícula</h2>
       <form class="row" id="fMat">
         <label>Disciplina<select name="disciplinaId">${discs.map(d => `<option value="${d.id}">${esc(d.nome)}</option>`).join('')}</select></label>
+        <label>Turma<select name="turmaId"><option value="">Sem turma</option>${state.turmas.filter(t => t.cursoId === (alunoById(selAluno) || {}).cursoId).map(t => `<option value="${esc(t.id)}">${esc(t.codigo)} · ${esc(t.periodoLetivo)}</option>`).join('')}</select></label>
         <label>Período letivo<input name="periodoLetivo" placeholder="2027.1" required></label>
         <label>Situação<select name="situacao">${SITUACOES.map(s => `<option>${s}</option>`).join('')}</select></label>
         <button class="primary" ${discs.length ? '' : 'disabled'}>Matricular</button>
@@ -703,7 +737,7 @@ function graficosFunil() {
     <div class="card"><h2>Leads por origem</h2><table>${linhasOrig || '<tr><td class="muted">Sem dados.</td></tr>'}</table></div>`;
 }
 
-const VIEW_FN = { painel: renderPainel, funil: renderFunil, cursos: renderCursos, alunos: renderAlunos, matriculas: renderMatriculas, turmas: renderTurmas, material: renderMaterial, carteirinha: renderCarteirinha, prontuario: renderProntuario, historico: renderHistorico, diploma: renderDiploma, dados: renderDados };
+const VIEW_FN = { painel: renderPainel, funil: renderFunil, cursos: renderCursos, alunos: renderAlunos, matriculas: renderMatriculas, turmas: renderTurmas, professor: renderProfessor, material: renderMaterial, carteirinha: renderCarteirinha, prontuario: renderProntuario, historico: renderHistorico, diploma: renderDiploma, dados: renderDados };
 
 function render() {
   if (!store || !COLS.every(c => loaded[c])) return;
@@ -1061,6 +1095,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'selAluno') { selAluno = t.value; render(); return; }
+  if (t.id === 'turmaProf') { turmaProf = t.value; render(); return; }
   if (t.dataset.etapa) {
     mudarEtapa(t.dataset.etapa, t.value).catch(() => showMsg('Não foi possível alterar a etapa.'));
     return;
@@ -1171,7 +1206,7 @@ document.addEventListener('submit', e => {
       showMsg('Este aluno já está matriculado nesta disciplina neste período.');
       return;
     }
-    gravar(() => acoes.addMat({ alunoId: selAluno, disciplinaId: data.disciplinaId, periodoLetivo: periodo, situacao: data.situacao }));
+    gravar(() => acoes.addMat({ alunoId: selAluno, disciplinaId: data.disciplinaId, turmaId: data.turmaId || '', periodoLetivo: periodo, situacao: data.situacao }));
     return;
   }
 
