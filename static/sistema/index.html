@@ -248,6 +248,9 @@ const acoes = {
   async setCarteirinha(id, liberada) {
     await patchDoc('alunos', id, { carteirinhaLiberada: liberada });
   },
+  async renovarAluno(id, periodo, ano) {
+    await patchDoc('alunos', id, { periodo, ultimaRenovacao: ano });
+  },
   async setStatusAluno(id, status) {
     await patchDoc('alunos', id, { status });
   },
@@ -398,6 +401,7 @@ function renderAlunos() {
       </select>${p > 0 ? `<span class="tag warn">${p} em progressão</span>` : ''}</td>
       <td>
         <button class="ghost" data-ver-aluno="${a.id}">Matrículas</button>
+        <button class="ghost" data-renovar="${a.id}" ${a.status === 'Ativo' ? '' : 'disabled'}>Renovar</button>
         <button class="danger" data-del-aluno="${a.id}">Excluir</button>
       </td>
     </tr>`;
@@ -866,6 +870,15 @@ document.addEventListener('click', async e => {
     return;
   }
 
+  const renov = e.target.closest('[data-renovar]');
+  if (renov) {
+    const a = alunoById(renov.dataset.renovar);
+    const proximo = (Number(a.periodo) || 1) + 1;
+    if (confirm(`Renovar ${a.nome} (RA ${a.ra || a.matricula}) para o ${proximo}º período?`)) {
+      gravar(() => acoes.renovarAluno(a.id, proximo, new Date().toISOString().slice(0, 10)));
+    }
+    return;
+  }
   const verAluno = e.target.closest('[data-ver-aluno]');
   if (verAluno) { selAluno = verAluno.dataset.verAluno; view = 'matriculas'; render(); return; }
 
