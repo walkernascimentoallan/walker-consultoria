@@ -16,7 +16,8 @@ Estado: **protótipo em homologação local.** Não publicado. Branch: `portal-a
 | `netlify/functions/portal-sessao.mjs` | `GET /api/portal/sessao` lista os cursos; `DELETE` encerra a sessão |
 | `netlify/functions/portal-material.mjs` | `GET /api/portal/material?curso=&id=`: entrega o PDF só com matrícula ativa |
 | `static/aluno/index.html` | Página de login e painel do aluno |
-| `tests/portal.test.mjs` | 19 testes dos cenários da lista de aceitação |
+| `tests/portal.test.mjs` | 21 testes funcionais dos cenários da lista de aceitação |
+| `tests/portal-seguranca.test.mjs` | 13 testes de segurança (assinatura, sessão, downloads, códigos, dados pessoais) |
 
 ## Fluxo
 
@@ -26,6 +27,21 @@ Estado: **protótipo em homologação local.** Não publicado. Branch: `portal-a
 4. O aluno informa e-mail e CPF. Se houver matrícula ativa, recebe um código de 6 dígitos por e-mail. Vale por 10 minutos, aceita 5 tentativas e só pode ser usado uma vez.
 5. Com o código certo, o servidor grava um cookie `portal_sessao` assinado, `HttpOnly`, `Secure`, `SameSite=Strict`, válido por 8 horas e restrito a `/api/portal`.
 6. Cada download confere a sessão, a matrícula ativa no curso e se o material existe no catálogo.
+
+## Testes
+
+    node --test tests/portal.test.mjs tests/portal-seguranca.test.mjs
+
+(Este Node não aceita a pasta como argumento: liste os arquivos.)
+
+## Eventos da Kiwify (documentação oficial)
+
+Fonte: https://docs.kiwify.com.br/api-reference/webhooks/receiving.md
+
+- Envio: `POST` com JSON, parâmetro `signature` na URL (HMAC-SHA1 hex do corpo cru, chave = token do webhook). O código já valida assim.
+- Tipo: campo `webhook_event_type`. Valores usados: `order_approved`, `order_refunded`, `chargeback`, `order_rejected`. Eventos `subscription_*`, `billet_created` e `pix_created` não mudam matrícula de curso à vista.
+- Status do pedido: `order_status` com `paid`, `refunded`, `chargedback`, `refused`, `waiting_payment`.
+- **Não confirmado pela documentação pública:** os nomes `Customer` (e-mail e CPF) e `Product` (`product_name`, `product_id`) usados no código. Confirme com um aviso real de homologação.
 
 ## Regras de bloqueio (decisões a confirmar)
 
@@ -79,8 +95,8 @@ Sem `PORTAL_SEGREDO`, as rotas do portal respondem 503. Sem `BREVO_API_KEY` ou `
 - **Integração com o SGA-AVA:** não foi feita. O AVA não tem endpoint para receber matrícula de fora, e o modelo de módulos prevê quatro videoaulas. O portal guarda a matrícula por conta própria.
 - **Upload dos PDFs:** falta a ferramenta para carregar os materiais.
 - **Envio de e-mail:** a chamada à API do Brevo segue a documentação pública, mas não foi testada com chave real.
-- **Formato real do aviso da Kiwify:** o código lê `order_status`, `order_id`, `Customer` e `Product`, como no webhook existente. Confirme com um aviso real de teste.
-- **Chargeback:** os textos de status (`chargedback`, `chargeback`) são suposições. Confirme os valores que a Kiwify envia.
+- **Campos do cliente e do produto:** `Customer` (e-mail, CPF) e `Product` não estão na documentação pública. Confirme com um aviso real de homologação.
+- **Chave de hash:** `CERT_SALT` não está definida no código como segredo; sem ela, o sal é um valor público do repositório. Defina `CERT_SALT` na Netlify antes de publicar.
 - **Limite de tentativas:** o contador é aproximado, sem transação. Serve para frear abuso, não para contar com exatidão.
 - **Segurança:** CPF não é segredo forte. A segunda etapa, o código enviado ao e-mail, é que protege a conta. Se alguém souber o e-mail e o CPF, recebe o código no e-mail do próprio aluno.
 - **Revisão de LGPD:** o texto da política de privacidade ainda precisa ser atualizado para citar o portal. Precisa de parecer jurídico.

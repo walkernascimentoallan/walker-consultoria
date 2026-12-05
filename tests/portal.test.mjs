@@ -216,13 +216,35 @@ test("código de acesso: correto abre, errado conta tentativas, expira e não po
   assert.equal((await conferirCodigo(s3, alunoHash, c3, SEGREDO)).motivo, "expirado");
 });
 
-test("classificação dos avisos da Kiwify", () => {
-  assert.equal(classificarEvento("paid"), "ativar");
-  assert.equal(classificarEvento("approved"), "ativar");
-  assert.equal(classificarEvento("refunded"), "bloquear_reembolso");
-  assert.equal(classificarEvento("chargedback"), "bloquear_chargeback");
-  assert.equal(classificarEvento("refused"), "cancelar");
-  assert.equal(classificarEvento("waiting_payment"), "atualizar");
+test("classificação dos avisos da Kiwify (valores da documentação oficial)", () => {
+  // Pares documentados: webhook_event_type + order_status
+  assert.equal(classificarEvento({ webhook_event_type: "order_approved", order_status: "paid" }), "ativar");
+  assert.equal(classificarEvento({ webhook_event_type: "order_refunded", order_status: "refunded" }), "bloquear_reembolso");
+  assert.equal(classificarEvento({ webhook_event_type: "chargeback", order_status: "chargedback" }), "bloquear_chargeback");
+  assert.equal(classificarEvento({ webhook_event_type: "order_rejected", order_status: "refused" }), "cancelar");
+  assert.equal(classificarEvento({ webhook_event_type: "billet_created", order_status: "waiting_payment" }), "atualizar");
+  // Assinatura cancelada não cancela compra à vista (evento de assinatura é ignorado aqui)
+  assert.equal(classificarEvento({ webhook_event_type: "subscription_canceled" }), "atualizar");
+  // Sem webhook_event_type, cai no order_status
+  assert.equal(classificarEvento({ order_status: "paid" }), "ativar");
+  assert.equal(classificarEvento({}), "atualizar");
+});
+
+test("reembolso chega como order_refunded e bloqueia a matrícula", async () => {
+  const s = new Armazenamento();
+  const compra = { order_id: "PED-7", webhook_event_type: "order_approved", order_status: "paid", Customer: { email: EMAIL, CPF: CPF, full_name: "Ana" }, Product: { product_name: "Novo Marco Regulatório" } };
+  await enviar(s, compra);
+  await enviar(s, { ...compra, webhook_event_type: "order_refunded", order_status: "refunded" });
+  assert.equal((await matriculaDe(s)).situacao, "bloqueada_reembolso");
+});
+
+test("assinatura cancelada depois de chargeback não reabre nem cancela a compra à vista", async () => {
+  const s = new Armazenamento();
+  const compra = { order_id: "PED-8", webhook_event_type: "order_approved", order_status: "paid", Customer: { email: EMAIL, CPF: CPF, full_name: "Ana" }, Product: { product_name: "Novo Marco Regulatório" } };
+  await enviar(s, compra);
+  await enviar(s, { ...compra, webhook_event_type: "chargeback", order_status: "chargedback" });
+  await enviar(s, { ...compra, webhook_event_type: "subscription_canceled", order_status: undefined });
+  assert.equal((await matriculaDe(s)).situacao, "bloqueada_chargeback");
 });
 
 test("produto da Kiwify é associado ao curso do portal", () => {

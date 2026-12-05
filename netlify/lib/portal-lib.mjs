@@ -16,14 +16,31 @@ export const armazenamentoMateriais = () => getStore({ name: "materiais", consis
 
 const hmac = (texto, segredo) => createHmac("sha256", segredo).update(texto).digest("hex");
 
-// Traduz o status do aviso da Kiwify em uma ação sobre a matrícula
-export function classificarEvento(status) {
-  const s = String(status || "").toLowerCase();
-  if (/chargeback|chargedback/.test(s)) return "bloquear_chargeback";
-  if (/refund|reembols/.test(s)) return "bloquear_reembolso";
-  if (/cancel|recus|expirad|refused|expired/.test(s)) return "cancelar";
-  if (/paid|approved|aprovad/.test(s)) return "ativar";
-  return "atualizar";
+// Valores de webhook_event_type e order_status conforme a documentação da Kiwify
+// (docs.kiwify.com.br/api-reference/webhooks/receiving). Eventos de assinatura e
+// de boleto/pix não mudam matrícula de curso à vista.
+const POR_EVENTO = {
+  order_approved: "ativar",
+  order_refunded: "bloquear_reembolso",
+  chargeback: "bloquear_chargeback",
+  order_rejected: "cancelar",
+};
+const POR_STATUS = {
+  paid: "ativar",
+  refunded: "bloquear_reembolso",
+  chargedback: "bloquear_chargeback",
+  refused: "cancelar",
+};
+
+// Traduz o aviso da Kiwify em uma ação sobre a matrícula. Prioriza webhook_event_type.
+export function classificarEvento(dados) {
+  const evento = String(dados.webhook_event_type || "").toLowerCase();
+  if (POR_EVENTO[evento]) return POR_EVENTO[evento];
+  if (evento.startsWith("subscription_") || evento === "billet_created" || evento === "pix_created") {
+    return "atualizar";
+  }
+  const status = String(dados.order_status || "").toLowerCase();
+  return POR_STATUS[status] || "atualizar";
 }
 
 export const chaveMatricula = (alunoHash, cursoId) => `matriculas/${alunoHash}/${cursoId}`;
@@ -104,7 +121,7 @@ export async function processarCompra(s, { bruto, dados, curso, email, cpf }) {
   const idEvento = createHash("sha256").update(bruto).digest("hex");
   if (await s.get(`eventos/${idEvento}`, { type: "json" })) return { duplicado: true };
 
-  const acao = classificarEvento(dados.order_status || dados.webhook_event_type);
+  const acao = classificarEvento(dados);
   const pedido = String(dados.order_id || "");
   const cliente = dados.Customer || dados.customer || {};
   const nome = String(cliente.full_name || "").trim().slice(0, 120);
@@ -181,8 +198,9 @@ export function cookieDaRequisicao(req) {
 
 // Regra de download: matrícula ativa no curso e material existente no catálogo
 export function acessoAoMaterial(matriculas, cursoId, catalogo, materialId) {
+  // hasOwn: "constructor" ou "__proto__" não podem casar com propriedades herdadas
+  if (!Object.hasOwn(catalogo.cursos, cursoId)) return { ok: false, motivo: "curso" };
   const curso = catalogo.cursos[cursoId];
-  if (!curso) return { ok: false, motivo: "curso" };
   const material = (curso.materiais || []).find((m) => m.id === materialId);
   if (!material) return { ok: false, motivo: "material" };
   const liberado = matriculas.some((m) => m.cursoId === cursoId && m.situacao === "ativa");
