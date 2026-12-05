@@ -34,14 +34,19 @@ export function ipDe(req) {
 
 // Limite de requisições por IP em uma janela de tempo.
 // Aproximado (sem transação): serve para frear abuso, não para contar com exatidão.
-export async function limitar(req, nome, max, janelaSeg) {
+// Conta uma tentativa para uma chave qualquer (IP, e-mail com hash, aluno) na janela atual.
+export async function limitarChave(nome, chave, max, janelaSeg) {
   const bucket = Math.floor(Date.now() / (janelaSeg * 1000));
   const s = getStore({ name: "limites", consistency: "strong" });
-  const chave = `${nome}/${ipDe(req)}/${bucket}`;
-  const atual = (await s.get(chave, { type: "json" })) || { n: 0 };
+  const k = `${nome}/${chave}/${bucket}`;
+  const atual = (await s.get(k, { type: "json" })) || { n: 0 };
   if (atual.n >= max) return false;
-  await s.setJSON(chave, { n: atual.n + 1 });
+  await s.setJSON(k, { n: atual.n + 1 });
   return true;
+}
+
+export async function limitar(req, nome, max, janelaSeg) {
+  return limitarChave(nome, ipDe(req), max, janelaSeg);
 }
 
 // Aceita requisições sem cabeçalho Origin e as que vêm do próprio site (ou de prévias do Netlify).
@@ -51,7 +56,8 @@ export function origemValida(req) {
   if (!origem) return true;
   try {
     const host = new URL(origem).hostname;
-    return HOSTS_DO_SITE.includes(host) || /^deploy-preview-\d+--walkerconsultoria\.netlify\.app$/.test(host);
+    // Prévias do próprio site: deploy-preview-N--<site> e <branch>--<site> (deploy de branch)
+    return HOSTS_DO_SITE.includes(host) || /^([a-z0-9-]+--)walkerconsultoria\.netlify\.app$/.test(host);
   } catch {
     return false;
   }

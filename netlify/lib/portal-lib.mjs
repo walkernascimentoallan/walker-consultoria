@@ -1,7 +1,7 @@
 // Núcleo do Portal do Aluno: matrículas, código de acesso por e-mail, sessão e permissões.
 // As funções recebem o armazenamento como parâmetro (get, getWithMetadata, setJSON),
 // o que permite testar a regra sem a Netlify.
-import { createHash, createHmac, randomInt, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { getStore } from "@netlify/blobs";
 import { chaveAluno } from "./cert-lib.mjs";
 import { igual } from "./seguranca.mjs";
@@ -176,6 +176,17 @@ export const ativas = (matriculas) => matriculas.filter((m) => m.situacao === "a
 export const gerarCodigo = () => String(randomInt(0, 1000000)).padStart(6, "0");
 const hashCodigo = (codigo, alunoHash, segredo) => hmac(`${alunoHash}|${codigo}`, segredo);
 
+// Intervalo mínimo entre pedidos de código para o mesmo aluno. Todo pedido com dados válidos
+// conta, comprador ou não, para que o intervalo não revele quem tem compra.
+export const INTERVALO_CODIGO_SEG = 60;
+export async function podeEnviarCodigo(s, alunoHash, agora = Date.now()) {
+  const chave = `codigos-pedidos/${alunoHash}`;
+  const reg = await s.get(chave, { type: "json" });
+  if (reg && agora - reg.em < INTERVALO_CODIGO_SEG * 1000) return false;
+  await s.setJSON(chave, { em: agora });
+  return true;
+}
+
 export async function emitirCodigo(s, alunoHash, segredo, agora = Date.now()) {
   const codigo = gerarCodigo();
   await s.setJSON(`codigos/${alunoHash}`, {
@@ -200,19 +211,48 @@ export async function conferirCodigo(s, alunoHash, codigo, segredo, agora = Date
   return { ok: false, motivo: "incorreto" };
 }
 
-// Sessão em cookie assinado: <hash-do-aluno>.<expiração>.<assinatura>
-export function assinarSessao(alunoHash, segredo, agora = Date.now()) {
-  const corpo = `${alunoHash}.${agora + HORAS_SESSAO * 3600 * 1000}`;
-  return `${corpo}.${hmac(corpo, segredo)}`;
-}
+// Sessão: o cookie traz um identificador aleatório assinado. O registro fica no servidor,
+// então o logout (ou a revogação) invalida o cookie na hora, mesmo que ele tenha sido copiado.
+// Formato do cookie: <sid>.<expiração>.<assinatura>
+const chaveSessao = (sid) => `sessoes/${createHash("sha256").update(sid).digest("hex")}`;
 
-export function lerSessao(cookie, segredo, agora = Date.now()) {
+function conferirAssinatura(cookie, segredo) {
   if (!segredo || !cookie) return null;
   const partes = String(cookie).split(".");
   if (partes.length !== 3) return null;
-  const [alunoHash, exp, mac] = partes;
-  if (!/^[a-f0-9]{64}$/.test(alunoHash) || Number(exp) < agora) return null;
-  return igual(mac, hmac(`${alunoHash}.${exp}`, segredo)) ? { alunoHash } : null;
+  const [sid, exp, mac] = partes;
+  if (!/^[a-f0-9]{64}$/.test(sid) || !/^\d{1,15}$/.test(exp)) return null;
+  if (!igual(mac, hmac(`${sid}.${exp}`, segredo))) return null;
+  return { sid, exp: Number(exp) };
+}
+
+export async function criarSessao(s, alunoHash, segredo, agora = Date.now()) {
+  const sid = randomBytes(32).toString("hex");
+  const exp = agora + HORAS_SESSAO * 3600 * 1000;
+  await s.setJSON(chaveSessao(sid), {
+    alunoHash, exp, revogada: false, criada_em: new Date(agora).toISOString(),
+  }, { onlyIfNew: true });
+  const corpo = `${sid}.${exp}`;
+  return `${corpo}.${hmac(corpo, segredo)}`;
+}
+
+// Devolve { alunoHash } se a sessão existe, não expirou e não foi revogada
+export async function validarSessao(s, cookie, segredo, agora = Date.now()) {
+  const t = conferirAssinatura(cookie, segredo);
+  if (!t || t.exp < agora) return null;
+  const reg = await s.get(chaveSessao(t.sid), { type: "json" });
+  if (!reg || reg.revogada || reg.exp !== t.exp || reg.exp < agora) return null;
+  return { alunoHash: reg.alunoHash };
+}
+
+// Revoga a sessão no servidor. Vale para cookies já copiados, inclusive antes de expirar.
+export async function revogarSessao(s, cookie, segredo, agora = Date.now()) {
+  const t = conferirAssinatura(cookie, segredo);
+  if (!t) return false;
+  const reg = await s.get(chaveSessao(t.sid), { type: "json" });
+  if (!reg || reg.revogada) return false;
+  await s.setJSON(chaveSessao(t.sid), { ...reg, revogada: true, revogada_em: new Date(agora).toISOString() });
+  return true;
 }
 
 export function cookieDaRequisicao(req) {

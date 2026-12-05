@@ -6,7 +6,7 @@ import { createHmac, createHash } from "node:crypto";
 import { AMBIENTE, mensagens, carregarAva } from "./ambiente.mjs";
 import { limparLojas, conteudoBruto } from "./fake-blobs.mjs";
 // Imports dinâmicos: precisam vir depois do hook de Blobs (ver ambiente.mjs)
-const { assinarSessao, chaveMatricula } = await import("../../netlify/lib/portal-lib.mjs");
+const { armazenamento, criarSessao, chaveMatricula } = await import("../../netlify/lib/portal-lib.mjs");
 const { chaveAluno } = await import("../../netlify/lib/cert-lib.mjs");
 
 const { default: webhook } = await import("../../netlify/functions/kiwify-webhook.mjs");
@@ -228,9 +228,9 @@ test("sessão: lista o curso adquirido com materiais; sem cookie, 401", async ()
 test("sessão expirada ou forjada: 401", async () => {
   await avisoKiwify(compra());
   const hash = chaveAluno(ALUNA.email, ALUNA.cpf);
-  const expirada = assinarSessao(hash, AMBIENTE.PORTAL_SEGREDO, Date.now() - 9 * 3600 * 1000);
+  const expirada = await criarSessao(armazenamento(), hash, AMBIENTE.PORTAL_SEGREDO, Date.now() - 9 * 3600 * 1000);
   assert.equal((await sessao(req("/api/portal/sessao", { cookie: `portal_sessao=${expirada}` }))).status, 401);
-  const forjada = assinarSessao(hash, "outro-segredo");
+  const forjada = await criarSessao(armazenamento(), hash, "outro-segredo");
   assert.equal((await sessao(req("/api/portal/sessao", { cookie: `portal_sessao=${forjada}` }))).status, 401);
 });
 
@@ -386,4 +386,72 @@ test("o PDF não fica em nenhuma URL pública: o caminho do blob não é servido
   assert.ok(getStore({ name: "materiais" })._mapa.has("novo-marco/novo-marco-apostila.pdf"));
   const r = await material(req("/api/portal/material?curso=novo-marco&id=apostila"));
   assert.equal(r.status, 401, "sem sessão, nada é entregue");
+});
+
+// ---------- sessão revogável, limites de envio ----------
+
+// Gera um CPF válido a partir de 9 dígitos (para testar o limite por e-mail com CPFs diferentes)
+function cpfComBase(base) {
+  const dv = (digitos) => {
+    const pesos = digitos.map((_, i) => digitos.length + 1 - i);
+    const soma = digitos.reduce((t, d, i) => t + d * pesos[i], 0);
+    const r = (soma * 10) % 11;
+    return r === 10 ? 0 : r;
+  };
+  const d = base.split("").map(Number);
+  const d1 = dv(d);
+  const d2 = dv([...d, d1]);
+  return [...d, d1, d2].join("");
+}
+
+test("logout revoga no servidor: o cookie copiado deixa de abrir sessão e materiais", async () => {
+  await avisoKiwify(compra());
+  const cookie = await loginCompleto();
+  const antes = await sessao(req("/api/portal/sessao", { cookie }));
+  assert.equal(antes.status, 200);
+  const saida = await sessao(req("/api/portal/sessao", { metodo: "DELETE", origem: "https://walkerconsultoria.com.br", cookie }));
+  assert.equal(saida.status, 200);
+  assert.equal((await sessao(req("/api/portal/sessao", { cookie }))).status, 401, "cookie copiado após o logout");
+  const baixar = await material(req("/api/portal/material?curso=novo-marco&id=apostila", { cookie }));
+  assert.equal(baixar.status, 401, "download também nega após o logout");
+});
+
+test("logout de outro site é recusado (403) e não revoga a sessão", async () => {
+  await avisoKiwify(compra());
+  const cookie = await loginCompleto();
+  const r = await sessao(req("/api/portal/sessao", { metodo: "DELETE", origem: "https://site-malicioso.example", cookie }));
+  assert.equal(r.status, 403);
+  assert.equal((await sessao(req("/api/portal/sessao", { cookie }))).status, 200);
+});
+
+test("intervalo mínimo: segundo pedido seguido para o mesmo aluno não envia outro e-mail", async () => {
+  await avisoKiwify(compra());
+  await pedirCodigo(ALUNA, "10.1.1.1");
+  const segundo = await pedirCodigo(ALUNA, "10.1.1.2");
+  assert.equal(segundo.status, 200);
+  assert.equal(mensagens.length, 1, "um único e-mail dentro do intervalo");
+});
+
+test("limite por e-mail: após três códigos na hora, o quarto não é enviado, mesmo com CPF diferente", async () => {
+  // Quatro compras com o mesmo e-mail e CPFs diferentes: cada aluno teria direito a um código
+  const cpfs = [ALUNA.cpf, cpfComBase("123456789"), cpfComBase("987654321"), cpfComBase("246813579")];
+  for (let i = 0; i < cpfs.length; i++) {
+    await avisoKiwify(compra({ order_id: `PED-LIM-${i}`, Customer: { email: ALUNA.email, CPF: cpfs[i], full_name: "Aluna Teste" } }));
+  }
+  for (let i = 0; i < cpfs.length; i++) {
+    const r = await pedirCodigo({ email: ALUNA.email, cpf: cpfs[i] }, `10.2.2.${i + 1}`);
+    assert.equal(r.status, 200, "a resposta é sempre a mesma");
+    assert.deepEqual(await r.json(), { ok: true, mensagem: "Se os dados corresponderem a uma compra ativa, enviaremos um código para o seu e-mail." });
+  }
+  assert.equal(mensagens.length, 3, "três envios na hora para o mesmo e-mail; o quarto é barrado");
+});
+
+test("origem de prévia de branch do próprio site é aceita; de outro site netlify, não", async () => {
+  await avisoKiwify(compra());
+  const ok = await pedirCodigo(ALUNA);
+  assert.notEqual(ok.status, 403);
+  const deBranch = await codigo(req("/api/portal/codigo", { metodo: "POST", corpo: ALUNA, origem: "https://portal-aluno--walkerconsultoria.netlify.app" }));
+  assert.equal(deBranch.status, 200, "prévia de branch do site");
+  const deOutro = await codigo(req("/api/portal/codigo", { metodo: "POST", corpo: ALUNA, origem: "https://outro--sitealheio.netlify.app" }));
+  assert.equal(deOutro.status, 403, "site Netlify de outra pessoa");
 });

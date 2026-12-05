@@ -4,6 +4,8 @@ Status: **homologação**. Branches `portal-aluno` (portal) e `api-matriculas` (
 
 ## 1. Netlify (site do portal, preview)
 
+Ausência de status no GitHub para um commit não prova que o preview não existe: confira a aba *Deploys* do site na Netlify. Os passos abaixo são do site do portal; o AVA tem configuração própria (item 4).
+
 1. Em *Site configuration → Build & deploy → Continuous deployment*, confirme que o repositório `walkernascimentoallan/walker-consultoria` está conectado.
 2. Em *Branch deploys*, ative **Deploy previews** e **Branch deploys** para `portal-aluno`.
 3. Em *Environment variables*, cadastre para o contexto **Deploy preview** (e **Branch deploy**):
@@ -83,15 +85,19 @@ Testes em memória usaram o handler real do AVA. A integração entre dois sites
 | Assinatura do webhook | HMAC-SHA1 do corpo cru, comparação em tempo constante (documentado pela Kiwify) |
 | Assinatura entre portal e AVA | HMAC-SHA256 com carimbo e janela de 5 min; sem segredo, recusa tudo |
 | Duplicidade de eventos | Marcador por hash do corpo, gravado só depois de matrícula e AVA confirmados; reenvio é seguro |
-| Sessão | Cookie assinado, `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/portal`, 8 horas |
+| Sessão | Cookie com identificador aleatório assinado; o registro fica no servidor (loja `sessoes`, chave com hash). `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/portal`, 8 horas |
+| Logout | `DELETE /api/portal/sessao` revoga o registro no servidor; o cookie copiado deixa de valer na hora (testado) |
 | Sessão após reembolso/chargeback | O acesso a materiais é recalculado a cada download; a sessão sozinha não libera nada (testado) |
 | Dados pessoais | Armazenamento guarda hash; logs e históricos sem e-mail, CPF, nome ou endereço (testado) |
 | Código de acesso | Uso único, 10 minutos, 5 tentativas, resposta igual para quem comprou ou não |
+| Limites de envio | Por IP (5 pedidos em 15 min), por e-mail (3 pedidos em 1 h, com CPFs diferentes) e intervalo mínimo de 60 s por aluno (testados) |
+| Limite de entrada | Por IP (10 em 15 min), por e-mail (20 em 15 min) e 5 erros por código (testados) |
 | Downloads | Sem URL pública; exige sessão, matrícula ativa e nome previsto no catálogo (testado) |
 | Segredos | Build bloqueia se faltar qualquer um dos obrigatórios |
 
-**Riscos residuais que precisam da sua decisão**
-- **Logout não revoga a sessão no servidor.** Um cookie copiado vale até 8 horas, mas não libera material fora da matrícula ativa. Para revogação imediata, é preciso guardar sessões no servidor.
-- **Envio de e-mail repetido.** O limite é por IP. Quem souber e-mail e CPF de um aluno pode pedir códigos de IPs diferentes e gerar e-mails para ele. A resposta não revela nada, mas o incômodo é possível.
+**Riscos residuais**
+- **Sessões sem limpeza.** Os registros de sessão expirados ficam na loja `sessoes` sem prazo de remoção. Não há impacto de acesso, só de armazenamento. Uma rotina de limpeza pode ser feita depois.
+- **Limite por IP sem cabeçalho.** Se a Netlify não enviar `x-nf-client-connection-ip`, todas as requisições desconhecidas dividem um único contador. Na Netlify isso não ocorre, mas vale conferir no preview.
+- **Limite por e-mail não impede tudo.** Quem conhece o e-mail de um aluno ainda pode gerar até três envios por hora. A resposta não revela nada, mas o incômodo é limitado, não zero.
 - **Tempo de resposta diferente.** Quem comprou recebe o e-mail e a resposta demora um pouco mais. O conteúdo da resposta é o mesmo.
 - **Algoritmo da Kiwify.** A assinatura é HMAC-SHA1, que é o que a Kiwify usa. Não há alternativa do nosso lado.

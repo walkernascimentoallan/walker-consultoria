@@ -1,8 +1,11 @@
 // POST {email, cpf}: se houver matrícula ativa, envia um código de acesso por e-mail.
 // A resposta é sempre a mesma, para não revelar quem comprou.
-import { EMAIL_RE, limitar, origemValida } from "../lib/seguranca.mjs";
+import { createHash } from "node:crypto";
+import { EMAIL_RE, limitar, limitarChave, origemValida } from "../lib/seguranca.mjs";
 import { chaveAluno, cpfValido, normEmail, soDigitos } from "../lib/cert-lib.mjs";
-import { armazenamento, ativas, emitirCodigo, matriculasDo } from "../lib/portal-lib.mjs";
+import {
+  armazenamento, ativas, emitirCodigo, matriculasDo, podeEnviarCodigo,
+} from "../lib/portal-lib.mjs";
 import { json } from "../lib/portal-http.mjs";
 import { enviarCodigo } from "../lib/portal-email.mjs";
 import CATALOGO from "../portal/catalogo.json" with { type: "json" };
@@ -25,8 +28,17 @@ export default async (req) => {
   const cpf = soDigitos(corpo.cpf);
   if (!EMAIL_RE.test(email) || !cpfValido(cpf)) return json({ ok: true, mensagem: MENSAGEM });
 
+  // Limite por e-mail (independente do IP) e intervalo mínimo por aluno.
+  // Quando um limite barra, a resposta é a mesma: não há código novo e nada é revelado.
+  const emailRef = createHash("sha256").update(email).digest("hex");
+  if (!(await limitarChave("portal-codigo-email", emailRef, 3, 3600))) {
+    return json({ ok: true, mensagem: MENSAGEM });
+  }
+
   const s = armazenamento();
   const alunoHash = chaveAluno(email, cpf);
+  if (!(await podeEnviarCodigo(s, alunoHash))) return json({ ok: true, mensagem: MENSAGEM });
+
   const liberadas = ativas(await matriculasDo(s, alunoHash, Object.keys(CATALOGO.cursos)));
   if (liberadas.length) {
     const codigo = await emitirCodigo(s, alunoHash, segredo);

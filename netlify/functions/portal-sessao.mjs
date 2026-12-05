@@ -1,16 +1,25 @@
 // GET: cursos do aluno autenticado (materiais só para matrícula ativa).
 // DELETE: encerra a sessão.
-import { armazenamento, cookieDaRequisicao, ativas, lerSessao, matriculasDo } from "../lib/portal-lib.mjs";
+import {
+  armazenamento, ativas, cookieDaRequisicao, matriculasDo, revogarSessao, validarSessao,
+} from "../lib/portal-lib.mjs";
+import { origemValida } from "../lib/seguranca.mjs";
 import { json } from "../lib/portal-http.mjs";
 import CATALOGO from "../portal/catalogo.json" with { type: "json" };
 
 const LIMPAR = "portal_sessao=; Path=/api/portal; HttpOnly; Secure; SameSite=Strict; Max-Age=0";
 
 export default async (req) => {
-  if (req.method === "DELETE") return json({ ok: true }, 200, { "set-cookie": LIMPAR });
+  const segredo = process.env.PORTAL_SEGREDO || "";
+  if (req.method === "DELETE") {
+    if (!origemValida(req)) return json({ ok: false, erro: "origem" }, 403);
+    // Revoga no servidor: o cookie copiado deixa de valer imediatamente
+    await revogarSessao(armazenamento(), cookieDaRequisicao(req), segredo);
+    return json({ ok: true }, 200, { "set-cookie": LIMPAR });
+  }
   if (req.method !== "GET") return json({ ok: false }, 405);
 
-  const sessao = lerSessao(cookieDaRequisicao(req), process.env.PORTAL_SEGREDO || "");
+  const sessao = await validarSessao(armazenamento(), cookieDaRequisicao(req), segredo);
   if (!sessao) return json({ ok: false, erro: "sessão inexistente ou expirada" }, 401);
 
   const ids = Object.keys(CATALOGO.cursos);

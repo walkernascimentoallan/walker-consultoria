@@ -59,8 +59,8 @@ Fontes: `docs.kiwify.com.br/api-reference/webhooks/receiving.md` e `subscription
 - O portal chama `POST /api/matriculas` no AVA a cada mudança de matrícula, com a variável `AVA_URL` (endereço do site do AVA) e o segredo compartilhado `AVA_SEGREDO`.
 - O AVA confere `x-assinatura` (HMAC-SHA256 de `carimbo.corpo`, `carimbo` em milissegundos, janela de 5 minutos) com `PORTAL_AVA_SEGREDO`. O segredo do AVA e o do portal têm que ser o mesmo valor; a variável muda de nome em cada lado.
 - O AVA guarda uma matrícula por aluno e curso, com a chave do aluno em hash. Reenvio do mesmo estado não grava nada.
-- Cursos sem vídeo: 4 módulos, sem videoaulas. Curso de planejamento: 4 módulos, 1 videoaula por módulo.
-- **Premissa assumida:** você não respondeu a pergunta sobre a estrutura dos cursos sem vídeo. Usei 4 módulos, como o curso de planejamento. Se preferir 1 módulo, é uma troca em `CURSOS_AVA`.
+- Estrutura padrão: 4 módulos e nenhuma videoaula (`ESTRUTURA_PADRAO`). Cada curso pode informar sua própria quantidade de módulos (1 a 12) e de videoaulas por módulo (0 a 10) em `CURSOS_AVA`; valores fora desses limites impedem o carregamento do AVA.
+- Cursos sem vídeo usam a estrutura padrão. O curso de planejamento usa 4 módulos com 1 videoaula por módulo.
 - Se o AVA falhar, o webhook devolve 500, o marcador do evento não é gravado e a Kiwify reenvia.
 - **Ponta a ponta verificada:** portal e AVA assinam e conferem a mesma mensagem; envio correto gera matrícula; reenvio não altera nada; reembolso bloqueia; segredo errado é recusado com 401.
 - Variáveis novas: `AVA_URL` e `AVA_SEGREDO` no portal; `PORTAL_AVA_SEGREDO` no AVA.
@@ -91,8 +91,8 @@ Fontes: `docs.kiwify.com.br/api-reference/webhooks/receiving.md` e `subscription
 
 ### Limitações conhecidas
 
-- **Logout:** a sessão é um cookie assinado. Limpar o cookie no navegador encerra o acesso, mas uma cópia do cookie vale até 8 horas. Revogação exige armazenar sessões no servidor.
-- **Limite de tentativas:** aproximado, sem transação.
+- **Logout:** o logout revoga o registro da sessão no servidor (loja `sessoes`). Uma cópia do cookie deixa de valer no momento do logout.
+- **Limites de envio e entrada:** são contadores aproximados, sem transação. Servem para frear abuso, não para contar com exatidão. Pedidos de código são limitados por IP, por e-mail (3 por hora) e por aluno (intervalo de 60 s).
 - **Testes não cobrem:** a entrega real de e-mail pelo Brevo, a Netlify de verdade e o formato real dos avisos da Kiwify (`Customer` e `Product`).
 
 ## Checklist de publicação (ainda não autorizada)
@@ -159,12 +159,12 @@ Sem `PORTAL_SEGREDO`, as rotas do portal respondem 503. Sem `BREVO_API_KEY` ou `
 
 ## O que ainda não está pronto
 
-- **Integração com o SGA-AVA:** não foi feita. O AVA não tem endpoint para receber matrícula de fora, e o modelo de módulos prevê quatro videoaulas. O portal guarda a matrícula por conta própria.
-- **Upload dos PDFs:** falta a ferramenta para carregar os materiais.
+- **Integração com o SGA-AVA:** o código existe nas duas branches (`POST /api/matriculas` no AVA e o envio pelo portal), testado em memória com o handler real. Falta a implantação do AVA como site separado e um teste entre dois sites publicados.
+- **Upload dos PDFs:** a função `portal-admin-material` existe e está testada. Falta o procedimento de uso pelo responsável, que consta em `docs/homologacao.md`, seção 5.
 - **Envio de e-mail:** a chamada à API do Brevo segue a documentação pública, mas não foi testada com chave real.
 - **Campos do cliente e do produto:** `Customer` (e-mail, CPF) e `Product` não estão na documentação pública. Confirme com um aviso real de homologação.
 - **Chave de hash:** `CERT_SALT` não está definida no código como segredo; sem ela, o sal é um valor público do repositório. Defina `CERT_SALT` na Netlify antes de publicar.
-- **Limite de tentativas:** o contador é aproximado, sem transação. Serve para frear abuso, não para contar com exatidão.
+- **Limites de tentativas:** os contadores são aproximados, sem transação. Servem para frear abuso, não para contar com exatidão.
 - **Segurança:** CPF não é segredo forte. A segunda etapa, o código enviado ao e-mail, é que protege a conta. Se alguém souber o e-mail e o CPF, recebe o código no e-mail do próprio aluno.
 - **Revisão de LGPD:** o texto da política de privacidade ainda precisa ser atualizado para citar o portal. Precisa de parecer jurídico.
 - **Revisão visual:** a página não foi vista no navegador nem no celular.

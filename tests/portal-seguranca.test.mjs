@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { assinaturaKiwifyOk, chaveAluno } from "../netlify/lib/cert-lib.mjs";
 import {
-  acessoAoMaterial, assinarSessao, classificarEvento, emitirCodigo, conferirCodigo,
-  gerarCodigo, lerSessao, processarCompra, matriculasDo,
+  acessoAoMaterial, classificarEvento, emitirCodigo, conferirCodigo,
+  gerarCodigo, criarSessao, validarSessao, processarCompra, matriculasDo,
 } from "../netlify/lib/portal-lib.mjs";
 import CATALOGO from "../netlify/portal/catalogo.json" with { type: "json" };
 
@@ -74,21 +74,23 @@ test("nenhum dado pessoal em texto aberto no armazenamento (CPF e e-mail)", asyn
   assert.equal(tudo.includes("529982"), false, "trecho do CPF em texto");
 });
 
-test("sessão: payload adulterado é recusado mesmo com exp válido", () => {
-  const token = assinarSessao(chaveAluno(EMAIL, CPF), SEGREDO);
-  const [hash, exp, mac] = token.split(".");
-  const outroAluno = chaveAluno("outro@exemplo.com", CPF);
-  assert.equal(lerSessao(`${outroAluno}.${exp}.${mac}`, SEGREDO), null, "trocou o aluno");
-  assert.equal(lerSessao(`${hash}.${Number(exp) + 1000}.${mac}`, SEGREDO), null, "trocou a expiração");
-  assert.equal(lerSessao(`${hash}.${exp}`, SEGREDO), null, "faltou assinatura");
-  assert.equal(lerSessao(`${hash}.${exp}.${mac}.extra`, SEGREDO), null, "partes a mais");
-  assert.equal(lerSessao(`x.${exp}.${mac}`, SEGREDO), null, "hash malformado");
+test("sessão: cookie adulterado é recusado mesmo com exp válido", async () => {
+  const s = new Armazenamento();
+  const hashAluno = chaveAluno(EMAIL, CPF);
+  const token = await criarSessao(s, hashAluno, SEGREDO);
+  const [sid, exp, mac] = token.split(".");
+  assert.equal(await validarSessao(s, `${"a".repeat(64)}.${exp}.${mac}`, SEGREDO), null, "trocou o identificador");
+  assert.equal(await validarSessao(s, `${sid}.${Number(exp) + 1000}.${mac}`, SEGREDO), null, "trocou a expiração");
+  assert.equal(await validarSessao(s, `${sid}.${exp}`, SEGREDO), null, "faltou assinatura");
+  assert.equal(await validarSessao(s, `${sid}.${exp}.${mac}.extra`, SEGREDO), null, "partes a mais");
+  assert.equal(await validarSessao(s, `x.${exp}.${mac}`, SEGREDO), null, "identificador malformado");
 });
 
-test("sessão: sem segredo configurado, nenhuma sessão é aceita", () => {
-  const token = assinarSessao(chaveAluno(EMAIL, CPF), SEGREDO);
-  assert.equal(lerSessao(token, ""), null);
-  assert.equal(lerSessao(token, undefined), null);
+test("sessão: sem segredo configurado, nenhuma sessão é aceita", async () => {
+  const s = new Armazenamento();
+  const token = await criarSessao(s, chaveAluno(EMAIL, CPF), SEGREDO);
+  assert.equal(await validarSessao(s, token, ""), null);
+  assert.equal(await validarSessao(s, token, undefined), null);
 });
 
 test("download: parâmetros fora do catálogo são recusados (sem caminho livre)", async () => {

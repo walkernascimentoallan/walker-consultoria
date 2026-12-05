@@ -1,8 +1,9 @@
 // POST {email, cpf, codigo}: confere o código e abre a sessão em cookie HttpOnly.
-import { EMAIL_RE, limitar, origemValida } from "../lib/seguranca.mjs";
+import { createHash } from "node:crypto";
+import { EMAIL_RE, limitar, limitarChave, origemValida } from "../lib/seguranca.mjs";
 import { chaveAluno, cpfValido, normEmail, soDigitos } from "../lib/cert-lib.mjs";
 import {
-  armazenamento, assinarSessao, ativas, conferirCodigo, HORAS_SESSAO, matriculasDo,
+  armazenamento, ativas, conferirCodigo, criarSessao, HORAS_SESSAO, matriculasDo,
 } from "../lib/portal-lib.mjs";
 import { json } from "../lib/portal-http.mjs";
 import CATALOGO from "../portal/catalogo.json" with { type: "json" };
@@ -26,6 +27,11 @@ export default async (req) => {
     return json({ ok: false, erro: "Dados inválidos ou código incorreto." }, 401);
   }
 
+  const emailRef = createHash("sha256").update(email).digest("hex");
+  if (!(await limitarChave("portal-entrar-email", emailRef, 20, 900))) {
+    return json({ ok: false, erro: "muitas tentativas. Aguarde alguns minutos." }, 429);
+  }
+
   const s = armazenamento();
   const alunoHash = chaveAluno(email, cpf);
   const conferido = await conferirCodigo(s, alunoHash, codigo, segredo);
@@ -38,7 +44,7 @@ export default async (req) => {
     return json({ ok: false, erro: "Não encontramos uma compra ativa para estes dados." }, 403);
   }
 
-  const token = assinarSessao(alunoHash, segredo);
+  const token = await criarSessao(s, alunoHash, segredo);
   return json({ ok: true }, 200, {
     "set-cookie": `portal_sessao=${token}; Path=/api/portal; HttpOnly; Secure; SameSite=Strict; Max-Age=${HORAS_SESSAO * 3600}`,
   });

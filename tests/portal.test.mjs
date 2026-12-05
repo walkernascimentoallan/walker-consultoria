@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { chaveAluno, cpfValido } from "../netlify/lib/cert-lib.mjs";
 import {
-  acessoAoMaterial, assinarSessao, classificarEvento, conferirCodigo, cursoDoProdutoPortal,
-  emitirCodigo, lerSessao, matriculasDo, ativas, processarCompra, proximoEstado,
+  acessoAoMaterial, classificarEvento, conferirCodigo, cursoDoProdutoPortal,
+  criarSessao, emitirCodigo, matriculasDo, ativas, processarCompra, proximoEstado,
+  revogarSessao, validarSessao, podeEnviarCodigo, INTERVALO_CODIGO_SEG,
 } from "../netlify/lib/portal-lib.mjs";
 import CATALOGO from "../netlify/portal/catalogo.json" with { type: "json" };
 
@@ -197,15 +198,48 @@ test("13. webhook reenviado com o mesmo corpo não altera nada", async () => {
 });
 
 test("14. rota protegida sem sessão válida é negada", async () => {
-  assert.equal(lerSessao("", SEGREDO), null);
-  assert.equal(lerSessao(undefined, SEGREDO), null);
-  const token = assinarSessao(chaveAluno(EMAIL, CPF), SEGREDO);
-  assert.equal(lerSessao(token, "outro-segredo"), null, "assinatura de outro segredo");
+  const s = new Armazenamento();
+  assert.equal(await validarSessao(s, "", SEGREDO), null);
+  assert.equal(await validarSessao(s, undefined, SEGREDO), null);
+  const token = await criarSessao(s, chaveAluno(EMAIL, CPF), SEGREDO);
+  assert.equal(await validarSessao(s, token, "outro-segredo"), null, "assinatura de outro segredo");
   const falso = token.replace(/.$/, (c) => (c === "a" ? "b" : "a"));
-  assert.equal(lerSessao(falso, SEGREDO), null, "assinatura adulterada");
-  const expirado = assinarSessao(chaveAluno(EMAIL, CPF), SEGREDO, Date.now() - 9 * 3600 * 1000);
-  assert.equal(lerSessao(expirado, SEGREDO), null, "sessão expirada");
-  assert.ok(lerSessao(token, SEGREDO));
+  assert.equal(await validarSessao(s, falso, SEGREDO), null, "assinatura adulterada");
+  const expirado = await criarSessao(s, chaveAluno(EMAIL, CPF), SEGREDO, Date.now() - 9 * 3600 * 1000);
+  assert.equal(await validarSessao(s, expirado, SEGREDO), null, "sessão expirada");
+  assert.ok(await validarSessao(s, token, SEGREDO));
+});
+
+test("sessão: logout revoga no servidor e o cookie copiado deixa de valer", async () => {
+  const s = new Armazenamento();
+  const token = await criarSessao(s, chaveAluno(EMAIL, CPF), SEGREDO);
+  assert.ok(await validarSessao(s, token, SEGREDO));
+  assert.equal(await revogarSessao(s, token, SEGREDO), true);
+  assert.equal(await validarSessao(s, token, SEGREDO), null, "cookie copiado após o logout");
+  assert.equal(await revogarSessao(s, token, SEGREDO), false, "revogar de novo não faz nada");
+});
+
+test("sessão: revogação exige assinatura válida (não derruba sessão alheia)", async () => {
+  const s = new Armazenamento();
+  const token = await criarSessao(s, chaveAluno(EMAIL, CPF), SEGREDO);
+  assert.equal(await revogarSessao(s, token, "outro-segredo"), false);
+  assert.ok(await validarSessao(s, token, SEGREDO), "sessão continua válida");
+});
+
+test("sessão: o cookie só vale enquanto o registro do servidor existir", async () => {
+  const s = new Armazenamento();
+  const token = await criarSessao(s, chaveAluno(EMAIL, CPF), SEGREDO);
+  s.dados.clear();
+  assert.equal(await validarSessao(s, token, SEGREDO), null, "registro apagado");
+});
+
+test("pedido de código: intervalo mínimo por aluno, e volta a valer depois do intervalo", async () => {
+  const s = new Armazenamento();
+  const alunoHash = chaveAluno(EMAIL, CPF);
+  const t0 = 1_000_000;
+  assert.equal(await podeEnviarCodigo(s, alunoHash, t0), true);
+  assert.equal(await podeEnviarCodigo(s, alunoHash, t0 + 5000), false, "dentro do intervalo");
+  assert.equal(await podeEnviarCodigo(s, alunoHash, t0 + INTERVALO_CODIGO_SEG * 1000), true);
 });
 
 test("código de acesso: correto abre, errado conta tentativas, expira e não pode ser reutilizado", async () => {

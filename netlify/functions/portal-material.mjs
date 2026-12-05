@@ -1,7 +1,7 @@
 // GET ?curso=&id=: entrega o PDF só para quem tem matrícula ativa naquele curso.
 import {
-  acessoAoMaterial, armazenamento, armazenamentoMateriais, cookieDaRequisicao, lerSessao,
-  matriculasDo, registrarAcesso,
+  acessoAoMaterial, armazenamento, armazenamentoMateriais, cookieDaRequisicao,
+  matriculasDo, registrarAcesso, validarSessao,
 } from "../lib/portal-lib.mjs";
 import { json } from "../lib/portal-http.mjs";
 import CATALOGO from "../portal/catalogo.json" with { type: "json" };
@@ -12,7 +12,7 @@ export default async (req) => {
   if (req.method !== "GET") return json({ ok: false }, 405);
 
   const segredo = process.env.PORTAL_SEGREDO || "";
-  const sessao = lerSessao(cookieDaRequisicao(req), segredo);
+  const sessao = await validarSessao(armazenamento(), cookieDaRequisicao(req), segredo);
   if (!sessao) return json({ ok: false, erro: "sessão inexistente ou expirada" }, 401, CABECALHOS_ERRO);
 
   const url = new URL(req.url);
