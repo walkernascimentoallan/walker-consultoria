@@ -15,11 +15,13 @@ Estado: **protótipo em homologação local.** Não publicado. Branch: `portal-a
 | `netlify/functions/portal-entrar.mjs` | `POST /api/portal/entrar`: confere o código e abre a sessão |
 | `netlify/functions/portal-sessao.mjs` | `GET /api/portal/sessao` lista os cursos; `DELETE` encerra a sessão (revoga no servidor) |
 | `netlify/functions/portal-limpeza.mjs` | Agendamento diário: remove sessões expiradas ou revogadas há mais de 24 h, pedidos de código e contadores de limite antigos |
+| `netlify/functions/portal-admin-limpeza.mjs` | Limpeza manual protegida (`POST`, com `?simular=1`) e monitoramento (`GET`) |
+| `docs/politica-retencao.md` | Política de retenção, prazos, justificativas e pendências jurídicas |
 | `netlify/functions/portal-material.mjs` | `GET /api/portal/material?curso=&id=`: entrega o PDF só com matrícula ativa |
 | `static/aluno/index.html` | Página de login e painel do aluno |
 | `tests/portal.test.mjs` | 28 testes funcionais, incluindo sessão revogável e intervalo de código |
 | `tests/portal-seguranca.test.mjs` | 13 testes de segurança (assinatura, sessão, downloads, códigos, dados pessoais) |
-| `tests/http/fluxo.test.mjs` | 44 testes HTTP com os handlers reais: webhook, login, logout, limites, downloads, limpeza |
+| `tests/http/fluxo.test.mjs` | 50 testes HTTP com os handlers reais: webhook, login, logout, limites, downloads, limpeza |
 
 ## Fluxo
 
@@ -29,9 +31,9 @@ Estado: **protótipo em homologação local.** Não publicado. Branch: `portal-a
 4. O aluno informa e-mail e CPF. Se houver matrícula ativa, recebe um código de 6 dígitos por e-mail. Vale por 10 minutos, aceita 5 tentativas e só pode ser usado uma vez.
 5. Com o código certo, o servidor grava um cookie `portal_sessao` assinado, `HttpOnly`, `Secure`, `SameSite=Strict`, válido por 8 horas e restrito a `/api/portal`.
 6. Cada download confere a sessão, a matrícula ativa no curso e se o material existe no catálogo.
-7. Uma vez por dia, a limpeza remove registros de sessão e pedidos de código que já não servem. Eventos, acessos e histórico ficam; a limpeza deixa um resumo com contagens, sem dados pessoais, em `auditoria/limpeza/`.
+7. Uma vez por dia (quando ativada em produção), a limpeza remove sessões, códigos, contadores e acessos antigos conforme `docs/politica-retencao.md`. Matrículas, pagamentos, reembolsos, chargebacks e histórico não são apagados automaticamente. Cada execução fica registrada em `auditoria/limpeza/`, sem dados pessoais.
 
-**Retenção:** sessões expiradas ou revogadas somem 24 h depois do prazo, e a revogação continua valendo porque sessão sem registro é recusada. Histórico de eventos e acessos não tem prazo de remoção; é a trilha de auditoria.
+**Retenção:** sessões somem 24 h após expirarem ou serem revogadas, e a revogação continua valendo porque sessão sem registro é recusada. Acessos a materiais somem após 180 dias. Eventos e histórico de pagamento têm prazo de 5 anos, sem exclusão automática até o parecer jurídico e contábil.
 
 ## Testes
 

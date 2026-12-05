@@ -6,7 +6,7 @@ import { createHmac, createHash } from "node:crypto";
 import { AMBIENTE, mensagens, carregarAva } from "./ambiente.mjs";
 import { limparLojas, conteudoBruto } from "./fake-blobs.mjs";
 // Imports dinâmicos: precisam vir depois do hook de Blobs (ver ambiente.mjs)
-const { armazenamento, criarSessao, chaveMatricula, limparRegistros, validarSessao, CARENCIA_LIMPEZA_MS } = await import("../../netlify/lib/portal-lib.mjs");
+const { armazenamento, criarSessao, chaveMatricula, limparRegistros, executarLimpeza, ultimasLimpezas, validarSessao, CARENCIA_LIMPEZA_MS, RETENCAO_ACESSO_MS } = await import("../../netlify/lib/portal-lib.mjs");
 const { getStore } = await import("@netlify/blobs");
 const { chaveAluno } = await import("../../netlify/lib/cert-lib.mjs");
 
@@ -16,6 +16,8 @@ const { default: entrar } = await import("../../netlify/functions/portal-entrar.
 const { default: sessao } = await import("../../netlify/functions/portal-sessao.mjs");
 const { default: material } = await import("../../netlify/functions/portal-material.mjs");
 const { default: adminMaterial } = await import("../../netlify/functions/portal-admin-material.mjs");
+const { default: adminLimpeza } = await import("../../netlify/functions/portal-admin-limpeza.mjs");
+const { default: limpezaAgendada } = await import("../../netlify/functions/portal-limpeza.mjs");
 
 const ALUNA = { email: "aluna@exemplo.com", cpf: "52998224725" };
 const OUTRO = { email: "outra@exemplo.com", cpf: "11144477735" };
@@ -515,21 +517,66 @@ test("limpeza: eventos, acessos e histórico de auditoria não são removidos", 
   assert.equal(chavesDe(s, "acessos/").length, acessosAntes);
 });
 
-test("limpeza: deixa um resumo de auditoria sem dados pessoais e é idempotente", async () => {
+test("monitoramento: cada execução registra data, duração e contagens, sem dados pessoais", async () => {
   await avisoKiwify(compra());
   await loginCompleto();
   const s = armazenamento();
   const agora = Date.now() + 2 * DIA;
-  const primeira = await limparRegistros(s, agora, getStore({ name: "limites" }));
-  const segunda = await limparRegistros(s, agora + 1000, getStore({ name: "limites" }));
-  assert.equal(segunda.sessoes_removidas, 0);
-  assert.equal(segunda.limites_removidos >= 0, true);
+  const primeira = await executarLimpeza({ s, limites: getStore({ name: "limites" }), origem: "manual", agora });
+  const segunda = await executarLimpeza({ s, limites: getStore({ name: "limites" }), origem: "agendada", agora: agora + 1000 });
+  assert.equal(primeira.status, "ok");
+  assert.equal(primeira.origem, "manual");
   assert.equal(primeira.sessoes_removidas, 1);
+  assert.equal(typeof primeira.duracao_ms, "number");
+  assert.equal(segunda.sessoes_removidas, 0, "segunda execução não remove nada");
   const resumos = chavesDe(s, "auditoria/limpeza/");
   assert.equal(resumos.length, 2, "um resumo por execução");
-  const texto = conteudoBruto("portal", resumos[0]).toString();
-  assert.equal(texto.includes(ALUNA.email), false);
-  assert.equal(texto.includes(ALUNA.cpf), false);
+  const texto = resumos.map((k) => conteudoBruto("portal", k).toString()).join("\n");
+  assert.equal(texto.includes(ALUNA.email), false, "e-mail fora do monitoramento");
+  assert.equal(texto.includes(ALUNA.cpf), false, "CPF fora do monitoramento");
+  assert.equal(texto.includes("Aluna Teste"), false, "nome fora do monitoramento");
+  const lista = await ultimasLimpezas(s);
+  assert.equal(lista.length, 2);
+  assert.equal(lista[0].origem, "agendada", "o mais recente vem primeiro");
+});
+
+test("falha na limpeza: é registrada como erro, sem dados pessoais e sem derrubar a função", async () => {
+  await avisoKiwify(compra());
+  await loginCompleto();
+  const real = armazenamento();
+  const quebrado = { ...real, list: real.list, get: real.get, setJSON: real.setJSON,
+    delete: async () => { const e = new Error("falha simulada com " + ALUNA.email); e.name = "FalhaDeExclusao"; throw e; } };
+  const r = await executarLimpeza({ s: quebrado, origem: "manual", agora: Date.now() + 2 * DIA });
+  assert.equal(r.status, "erro");
+  assert.equal(r.erro, "FalhaDeExclusao");
+  const texto = JSON.stringify(await ultimasLimpezas(real));
+  assert.equal(texto.includes(ALUNA.email), false, "mensagem de erro não vaza o e-mail");
+  assert.match(texto, /FalhaDeExclusao/);
+});
+
+test("simulação: conta o que seria removido e não apaga nada", async () => {
+  await avisoKiwify(compra());
+  await loginCompleto();
+  const s = armazenamento();
+  const sessoesAntes = chavesDe(s, "sessoes/").length;
+  const r = await executarLimpeza({ s, origem: "manual", simular: true, agora: Date.now() + 2 * DIA });
+  assert.equal(r.simulacao, true);
+  assert.equal(r.sessoes_removidas, 1);
+  assert.equal(chavesDe(s, "sessoes/").length, sessoesAntes, "nada foi apagado");
+});
+
+test("retenção de acessos: some depois de 180 dias, não antes", async () => {
+  await subirPdf();
+  await avisoKiwify(compra());
+  const cookie = await loginCompleto();
+  await material(req("/api/portal/material?curso=novo-marco&id=apostila", { cookie }));
+  const s = armazenamento();
+  const acessos = chavesDe(s, "acessos/").length;
+  assert.ok(acessos >= 1);
+  await limparRegistros(s, Date.now() + 30 * DIA, getStore({ name: "limites" }));
+  assert.equal(chavesDe(s, "acessos/").length, acessos, "dentro de 180 dias fica");
+  await limparRegistros(s, Date.now() + RETENCAO_ACESSO_MS + DIA, getStore({ name: "limites" }));
+  assert.equal(chavesDe(s, "acessos/").length, 0, "após 180 dias sai");
 });
 
 test("limpeza: contadores de limite antigos saem; os recentes ficam", async () => {
@@ -539,4 +586,72 @@ test("limpeza: contadores de limite antigos saem; os recentes ficam", async () =
   await limparRegistros(armazenamento(), Date.now(), limites);
   assert.ok(await limites.get("portal-entrar/10.0.0.9/1", { type: "json" }), "recente fica");
   assert.equal(await limites.get("portal-entrar/10.0.0.8/1", { type: "json" }), null, "antigo sai");
+});
+
+test("limpeza repetida não altera matrículas, pagamentos, reembolsos, chargebacks nem histórico (portal e AVA)", async () => {
+  const ALUNO2 = { email: "aluna@exemplo.com", cpf: cpfComBase("192837465") };
+  // Aprovada, reembolsada, com chargeback, recusada e cancelada; todas no mesmo aluno
+  await avisoKiwify(compra({ order_id: "PED-GP", Product: { product_name: "Gestão de Polos" } }));
+  await avisoKiwify(compra({ order_id: "PED-GP", order_status: "refunded", webhook_event_type: "order_refunded", Product: { product_name: "Gestão de Polos" } }));
+  await avisoKiwify(compra({ order_id: "PED-CAP", Product: { product_name: "Captação de Recursos" } }));
+  await avisoKiwify(compra({ order_id: "PED-CAP", order_status: "chargedback", webhook_event_type: "chargeback", Product: { product_name: "Captação de Recursos" } }));
+  await avisoKiwify(compra({ order_id: "PED-NM", order_status: "refused", webhook_event_type: "order_rejected", Product: { product_name: "Novo Marco Regulatório" } }));
+  await avisoKiwify(compra({ order_id: "PED-NM-OK", Customer: { email: ALUNO2.email, CPF: ALUNO2.cpf, full_name: "Outra Pessoa" } }));
+
+  const s = armazenamento();
+  const ava = getStore({ name: "ava-matriculas" });
+  const retrato = () => {
+    const pegar = (loja, prefixos) => [...loja._mapa.entries()]
+      .filter(([k]) => prefixos.some((p) => k.startsWith(p)))
+      .map(([k, v]) => [k, v.valor.toString()])
+      .sort((a, b) => a[0].localeCompare(b[0]));
+    return JSON.stringify({
+      matriculas: pegar(s, ["matriculas/"]),
+      eventos: pegar(s, ["eventos/"]),
+      historico: pegar(s, ["historico-eventos/"]),
+      ava: pegar(ava, ["matriculas/"]),
+    });
+  };
+  const antes = retrato();
+  assert.ok(antes.includes("bloqueada_reembolso"), "reembolso registrado");
+  assert.ok(antes.includes("bloqueada_chargeback"), "chargeback registrado");
+  assert.ok(antes.includes("PED-NM"), "recusa registrada no histórico");
+
+  for (const dias of [2, 30, 90, 200, 400, 400]) {
+    await executarLimpeza({ s, limites: getStore({ name: "limites" }), origem: "manual", agora: Date.now() + dias * DIA });
+    assert.equal(retrato(), antes, `após limpeza com ${dias} dias, nada muda nas matrículas, pagamentos e histórico`);
+  }
+  // O histórico de matrícula no AVA também segue igual
+  const ajustes = await ava.get(`matriculas/${chaveAluno(ALUNA.email, ALUNA.cpf)}/captacao`, { type: "json" });
+  assert.equal(ajustes.situacao, "Bloqueada", "AVA continua bloqueado por chargeback");
+});
+
+test("limpeza manual: exige o segredo do responsável; simula, executa e lista monitoramento", async () => {
+  const sem = await adminLimpeza(new Request("https://walkerconsultoria.com.br/api/portal/admin/limpeza", { method: "POST" }));
+  assert.equal(sem.status, 401);
+  const errado = await adminLimpeza(new Request("https://walkerconsultoria.com.br/api/portal/admin/limpeza", { method: "POST", headers: { authorization: "Bearer errado" } }));
+  assert.equal(errado.status, 401);
+  const cabecalho = { authorization: `Bearer ${AMBIENTE.PORTAL_ADMIN_SEGREDO}` };
+  await avisoKiwify(compra());
+  await loginCompleto();
+  const sim = await adminLimpeza(new Request("https://walkerconsultoria.com.br/api/portal/admin/limpeza?simular=1", { method: "POST", headers: cabecalho }));
+  assert.equal(sim.status, 200);
+  const corpoSim = await sim.json();
+  assert.equal(corpoSim.registro.simulacao, true);
+  const real = await adminLimpeza(new Request("https://walkerconsultoria.com.br/api/portal/admin/limpeza", { method: "POST", headers: cabecalho }));
+  assert.equal(real.status, 200);
+  const lista = await (await adminLimpeza(new Request("https://walkerconsultoria.com.br/api/portal/admin/limpeza", { headers: cabecalho }))).json();
+  assert.equal(lista.ok, true);
+  assert.equal(lista.execucoes.length, 2);
+  assert.ok(lista.execucoes.every((e) => typeof e.duracao_ms === "number" && e.em && e.status));
+  assert.equal(JSON.stringify(lista).includes(ALUNA.email), false);
+});
+
+test("limpeza agendada grava o resultado e não expõe dados", async () => {
+  await avisoKiwify(compra());
+  await loginCompleto();
+  const r = await limpezaAgendada();
+  assert.equal(r.status, 204);
+  const lista = await ultimasLimpezas(armazenamento());
+  assert.equal(lista[0].origem, "agendada");
 });

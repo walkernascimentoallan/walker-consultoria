@@ -245,11 +245,12 @@ export async function validarSessao(s, cookie, segredo, agora = Date.now()) {
   return { alunoHash: reg.alunoHash };
 }
 
-// Limpeza: remove registros que já não servem para nada. Um registro de sessão some sem
-// efeito de acesso, porque sessão sem registro já é recusada. A carência de 24 h mantém
-// os registros recentes para diagnóstico. Eventos, acessos e histórico não são tocados:
-// são a trilha de auditoria. Só fica um resumo com contagens, sem dados pessoais.
+// Limpeza: remove só registros que perderam utilidade, conforme docs/politica-retencao.md.
+// Não toca em matrículas, eventos de pagamento, reembolsos, chargebacks nem histórico de eventos:
+// esses são a trilha de auditoria e seguem a política (sem exclusão automática nesta versão).
 export const CARENCIA_LIMPEZA_MS = 24 * 3600 * 1000;
+export const RETENCAO_ACESSO_MS = 180 * 24 * 3600 * 1000;
+const LIMITE_RESUMOS = 30;
 
 async function* chavesComPrefixo(s, prefixo) {
   const paginas = await s.list({ prefix: prefixo, paginate: true });
@@ -258,16 +259,22 @@ async function* chavesComPrefixo(s, prefixo) {
   }
 }
 
-export async function limparRegistros(s, agora = Date.now(), limites = null) {
+// Remove (ou só conta, se simular). Devolve as contagens.
+export async function limparRegistros(s, agora = Date.now(), limites = null, { simular = false } = {}) {
   const corte = agora - CARENCIA_LIMPEZA_MS;
-  const contagem = { sessoes_removidas: 0, codigos_pedidos_removidos: 0, limites_removidos: 0 };
+  const corteAcesso = agora - RETENCAO_ACESSO_MS;
+  const contagem = {
+    sessoes_removidas: 0, codigos_pedidos_removidos: 0, codigos_removidos: 0,
+    limites_removidos: 0, acessos_removidos: 0,
+  };
+  const apagar = async (loja, chave) => { if (!simular) await loja.delete(chave); };
 
   for await (const chave of chavesComPrefixo(s, "sessoes/")) {
     const reg = await s.get(chave, { type: "json" });
     const expirou = !reg || reg.exp < corte;
     const revogadaAntiga = reg && reg.revogada && Date.parse(reg.revogada_em || "") < corte;
     if (expirou || revogadaAntiga) {
-      await s.delete(chave);
+      await apagar(s, chave);
       contagem.sessoes_removidas += 1;
     }
   }
@@ -275,8 +282,26 @@ export async function limparRegistros(s, agora = Date.now(), limites = null) {
   for await (const chave of chavesComPrefixo(s, "codigos-pedidos/")) {
     const reg = await s.get(chave, { type: "json" });
     if (!reg || reg.em < corte) {
-      await s.delete(chave);
+      await apagar(s, chave);
       contagem.codigos_pedidos_removidos += 1;
+    }
+  }
+
+  // Código de acesso já expirado há mais de 24 h: não serve mais para nada
+  for await (const chave of chavesComPrefixo(s, "codigos/")) {
+    const reg = await s.get(chave, { type: "json" });
+    if (!reg || reg.exp < corte) {
+      await apagar(s, chave);
+      contagem.codigos_removidos += 1;
+    }
+  }
+
+  // Registro de acesso a material: minimização, mantido 180 dias para segurança
+  for await (const chave of chavesComPrefixo(s, "acessos/")) {
+    const reg = await s.get(chave, { type: "json" });
+    if (!reg || !reg.em || Date.parse(reg.em) < corteAcesso) {
+      await apagar(s, chave);
+      contagem.acessos_removidos += 1;
     }
   }
 
@@ -284,16 +309,53 @@ export async function limparRegistros(s, agora = Date.now(), limites = null) {
     for await (const chave of chavesComPrefixo(limites, "")) {
       const reg = await limites.get(chave, { type: "json" });
       if (!reg || !reg.t || reg.t < corte) {
-        await limites.delete(chave);
+        await apagar(limites, chave);
         contagem.limites_removidos += 1;
       }
     }
   }
-
-  await s.setJSON(`auditoria/limpeza/${new Date(agora).toISOString()}`, {
-    em: new Date(agora).toISOString(), ...contagem,
-  }, { onlyIfNew: true });
   return contagem;
+}
+
+// Roda a limpeza e registra o resultado: data, duração, contagens e falhas (só o tipo do erro).
+// Nunca grava e-mail, CPF, nome ou chave de aluno. Se a limpeza falhar, o erro é registrado e
+// devolvido como status "erro", sem derrubar o agendamento.
+export async function executarLimpeza({ s, limites = null, origem, simular = false, agora = Date.now() }) {
+  const inicio = Date.now();
+  const em = new Date(agora).toISOString();
+  let contagem = {};
+  let status = "ok";
+  let erro = null;
+  try {
+    contagem = await limparRegistros(s, agora, limites, { simular });
+  } catch (e) {
+    status = "erro";
+    erro = (e && e.name) || "ErroDesconhecido";
+  }
+  const registro = {
+    em, origem, simulacao: simular, status, duracao_ms: Date.now() - inicio, ...contagem,
+    ...(erro ? { erro } : {}),
+  };
+  try {
+    await s.setJSON(`auditoria/limpeza/${em}-${randomUUID().slice(0, 8)}`, registro, { onlyIfNew: true });
+  } catch (e) {
+    console.error(JSON.stringify({ evento: "limpeza-auditoria-falhou", erro: (e && e.name) || "Erro" }));
+  }
+  console.log(JSON.stringify({ evento: "limpeza", ...registro }));
+  return registro;
+}
+
+// Últimos resumos de execução, do mais recente para o mais antigo
+export async function ultimasLimpezas(s, quantidade = LIMITE_RESUMOS) {
+  const chaves = [];
+  for await (const chave of chavesComPrefixo(s, "auditoria/limpeza/")) chaves.push(chave);
+  chaves.sort().reverse();
+  const achados = [];
+  for (const chave of chaves.slice(0, quantidade)) {
+    const reg = await s.get(chave, { type: "json" });
+    if (reg) achados.push(reg);
+  }
+  return achados;
 }
 
 // Revoga a sessão no servidor. Vale para cookies já copiados, inclusive antes de expirar.

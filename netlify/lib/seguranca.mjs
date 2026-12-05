@@ -1,6 +1,6 @@
 // Utilidades de segurança compartilhadas pelas funções do site.
 import { getStore } from "@netlify/blobs";
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 
 export const HOSTS_DO_SITE = [
   "walkerconsultoria.com.br",
@@ -45,8 +45,10 @@ export async function limitarChave(nome, chave, max, janelaSeg) {
   return true;
 }
 
+// O IP entra no contador só como hash (dado pessoal não fica em texto nas chaves)
 export async function limitar(req, nome, max, janelaSeg) {
-  return limitarChave(nome, ipDe(req), max, janelaSeg);
+  const ref = createHash("sha256").update(ipDe(req)).digest("hex");
+  return limitarChave(nome, ref, max, janelaSeg);
 }
 
 // Aceita requisições sem cabeçalho Origin e as que vêm do próprio site (ou de prévias do Netlify).

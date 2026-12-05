@@ -1,13 +1,17 @@
-// Limpeza diária de registros do portal: sessões expiradas ou revogadas, pedidos de código
-// e contadores de limite antigos. Não toca em eventos, acessos nem histórico (auditoria).
+// Limpeza diária de registros do portal, conforme docs/politica-retencao.md.
+// Não toca em matrículas, pagamentos, reembolsos, chargebacks nem histórico de eventos.
 // Pela documentação da Netlify, agendamentos rodam no deploy de produção, não no preview.
+// Ativação em produção: pendente de autorização expressa.
 import { getStore } from "@netlify/blobs";
-import { armazenamento, limparRegistros } from "../lib/portal-lib.mjs";
-import { json } from "../lib/portal-http.mjs";
+import { armazenamento, executarLimpeza } from "../lib/portal-lib.mjs";
 
 export default async () => {
-  await limparRegistros(armazenamento(), Date.now(), getStore({ name: "limites", consistency: "strong" }));
-  return json({ ok: true });
+  await executarLimpeza({
+    s: armazenamento(),
+    limites: getStore({ name: "limites", consistency: "strong" }),
+    origem: "agendada",
+  });
+  return new Response(null, { status: 204 });
 };
 
 export const config = { schedule: "@daily" };

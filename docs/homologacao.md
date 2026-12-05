@@ -101,3 +101,15 @@ Testes em memória usaram o handler real do AVA. A integração entre dois sites
 - **Limite por e-mail não impede tudo.** Quem conhece o e-mail de um aluno ainda pode gerar até três envios por hora. A resposta não revela nada, mas o incômodo é limitado, não zero.
 - **Tempo de resposta diferente.** Quem comprou recebe o e-mail e a resposta demora um pouco mais. O conteúdo da resposta é o mesmo.
 - **Algoritmo da Kiwify.** A assinatura é HMAC-SHA1, que é o que a Kiwify usa. Não há alternativa do nosso lado.
+
+## 7. Limpeza, retenção e monitoramento (homologação)
+
+- Política completa: `docs/politica-retencao.md`.
+- Execução manual, protegida, sem depender do agendamento:
+  ```
+  curl -X POST "https://<preview>/api/portal/admin/limpeza?simular=1" -H "Authorization: Bearer $PORTAL_ADMIN_SEGREDO"
+  curl -X POST "https://<preview>/api/portal/admin/limpeza" -H "Authorization: Bearer $PORTAL_ADMIN_SEGREDO"
+  curl "https://<preview>/api/portal/admin/limpeza" -H "Authorization: Bearer $PORTAL_ADMIN_SEGREDO"
+  ```
+- Agendamento diário (`portal-limpeza`): **não ativado em produção**. Só ativar com autorização expressa.
+- Cada execução registra data, duração, contagens e falhas, sem dados pessoais.
