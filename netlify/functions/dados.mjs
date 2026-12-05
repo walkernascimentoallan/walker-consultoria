@@ -8,9 +8,10 @@ import { getStore } from "@netlify/blobs";
 import { CORS_SITE, EMAIL_RE, texto } from "../lib/seguranca.mjs";
 import { identificar, pode, permissaoDaOperacao } from "../lib/equipe.mjs";
 import { chaveDe, desempacotar } from "../lib/backup-lib.mjs";
-import { chaveAluno, cpfValido, soDigitos } from "../lib/cert-lib.mjs";
-import { atribuirRa, lojaIdentidades, raValido } from "../lib/ra.mjs";
+import { normEmail, soDigitos } from "../lib/cert-lib.mjs";
+import { lojaIdentidades } from "../lib/ra.mjs";
 import { recalcularAluno, removerAluno } from "../lib/vinculo-academico.mjs";
+import { eventosDaMatricula, historicoAtualizado, propagarPessoa, resolverPessoa } from "../lib/pessoas.mjs";
 
 
 const SITUACOES = ["Cursando", "Aprovado", "Reprovado", "Progressão Parcial", "Concluído"];
@@ -88,7 +89,7 @@ function validarMatricula(m, id, estado) {
   }
 }
 
-async function aplicar(s, estado, { op, col, id, data }) {
+async function aplicar(s, estado, { op, col, id, data }, quem = "") {
   if (col === "config") {
     if (op === "delete") {
       await s.setJSON("config/geral", { maxProgressao: 3 });
@@ -129,16 +130,37 @@ async function aplicar(s, estado, { op, col, id, data }) {
       await s.delete(`matriculas/${m.id}`);
     }
   } else if (col === "alunos") {
+    // Matrícula de curso. A pessoa é única (um RA); cada curso é uma matrícula própria.
     validarAluno(novo, id, estado);
-    // RA: emitido só pelo servidor. Um RA válido nunca muda; o valor enviado pelo navegador é ignorado.
-    if (atual.ra && raValido(atual.ra)) {
-      novo.ra = atual.ra;
-    } else {
-      const email = novo.email ? String(novo.email).trim().toLowerCase() : null;
-      const cpf = soDigitos(novo.cpf);
-      const hash = email && cpfValido(cpf) ? chaveAluno(email, cpf) : null;
-      novo.ra = await atribuirRa(lojaIdentidades(), { hash, email, cpf: hash ? cpf : null, origem: "gestao", alunoId: id });
+    const existia = estado.alunos.some((x) => x.id === id);
+    const emailNovo = normEmail(novo.email), cpfNovo = soDigitos(novo.cpf);
+    // E-mail e CPF não mudam por esta tela: mudança passa pelo procedimento de alteração cadastral
+    if (existia && (atual.email || atual.cpf) && (normEmail(atual.email) !== emailNovo || soDigitos(atual.cpf) !== cpfNovo)) {
+      throw new Erro("E-mail e CPF não podem ser alterados por esta tela. Use o procedimento de alteração cadastral.", 409);
     }
+    const agora = new Date().toISOString();
+    const pessoa = await resolverPessoa({
+      identidades: lojaIdentidades(), sistema: s, nome: novo.nome, email: emailNovo, cpf: cpfNovo,
+      raAtual: existia ? (atual.pessoaId || atual.ra || null) : null, origem: "gestao", agora,
+    });
+    if (pessoa.erro) {
+      throw new Erro(pessoa.erro === "cpf-em-uso"
+        ? "Este CPF já está cadastrado com outro e-mail. Use o procedimento de alteração cadastral."
+        : "Este e-mail já está cadastrado com outro CPF.", 409);
+    }
+    if (estado.alunos.some((x) => x.id !== id && (x.pessoaId || x.ra) === pessoa.ra && x.cursoId === novo.cursoId)) {
+      throw new Erro("Esta pessoa já tem matrícula neste curso.", 409);
+    }
+    novo.pessoaId = pessoa.ra;
+    novo.ra = pessoa.ra;
+    novo.nome = pessoa.pessoa.nome;
+    novo.email = pessoa.pessoa.email;
+    novo.cpf = pessoa.pessoa.cpf;
+    novo.dataIngresso = (existia && atual.dataIngresso) || novo.dataIngresso || agora.slice(0, 10);
+    const anterior = existia ? atual : null;
+    novo.historico = historicoAtualizado(anterior, eventosDaMatricula(anterior, novo, quem, agora));
+    // Cópias da pessoa nas matrículas dela (inclusive esta, que é gravada logo abaixo)
+    await propagarPessoa(s, pessoa.ra, { nome: novo.nome, email: novo.email, cpf: novo.cpf });
   } else if (col === "matriculas") {
     validarMatricula(novo, id, estado);
     // A matrícula carrega o RA do aluno: um aluno pode ter várias matrículas, todas sob o mesmo RA
@@ -217,7 +239,7 @@ export default async (req, context) => {
 
   try {
     const estado = await lerTudo(dados);
-    await aplicar(dados, estado, { op, col, id, data });
+    await aplicar(dados, estado, { op, col, id, data }, identidade.quem);
     await registrar(dados, identidade, { op, col, id });
     return json(200, { ok: true });
   } catch (e) {

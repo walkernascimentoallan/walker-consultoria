@@ -1,5 +1,7 @@
 # Identificação do aluno por RA
 
+A estrutura de pessoa, matrícula e histórico está em `docs/arquitetura-cadastro.md`.
+
 Esta versão cobre a segunda revisão da identificação por RA. Nenhuma migração real foi executada.
 
 ## Regras

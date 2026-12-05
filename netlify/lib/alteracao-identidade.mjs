@@ -4,6 +4,7 @@
 //  - só é aceita se o novo e-mail e o novo CPF não estiverem ligados a outra identidade;
 //  - exige confirmação por código enviado ao e-mail atual E ao novo (feito no endpoint);
 //  - a sessão antiga deixa de valer (marcador movida/<hash antigo>);
+//  - a pessoa (pessoas/<RA>) e as matrículas de curso dela são atualizadas juntas;
 //  - esta versão NÃO altera alunos com matrícula no portal ou certificado emitido: a realocação
 //    no AVA e nos certificados ainda não existe. Esses casos ficam bloqueados com motivo claro.
 // Os passos não são atômicos. Uma falha no meio deixa registro em log e pede revisão manual.
@@ -112,7 +113,10 @@ export async function aplicarAlteracao({ identidades, sistema, portal, certifica
   // 4. Identidade antiga: sai e fica marcada, para sessões antigas deixarem de valer
   await identidades.delete(`id/${antigo}`);
   await identidades.setJSON(`movida/${antigo}`, { para: novo, em: agora });
-  // 5. Cadastros da Gestão passam a trazer o e-mail e o CPF novos, e o índice acompanha
+  // 5. Pessoa (um RA) recebe o e-mail e o CPF novos; as matrículas de curso seguem as cópias
+  const chavePessoa = `pessoas/${ra}`;
+  const pessoa = await sistema.get(chavePessoa, { type: "json" });
+  if (pessoa) await sistema.setJSON(chavePessoa, { ...pessoa, email, cpf, atualizado_em: agora });
   for (const a of alunos) {
     const { id, ...registro } = a;
     await sistema.setJSON(`alunos/${id}`, { ...registro, email, cpf });

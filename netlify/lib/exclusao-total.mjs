@@ -12,7 +12,7 @@ import { pode } from "./equipe.mjs";
 import { gravarCopia, chaveDe } from "./backup-lib.mjs";
 
 export const CONFIRMACAO = "APAGAR TUDO";
-export const COLECOES_APAGAVEIS = ["cursos", "alunos", "matriculas"];
+export const COLECOES_APAGAVEIS = ["cursos", "pessoas", "alunos", "matriculas", "indice"];
 
 export const habilitada = () => process.env.GESTAO_EXCLUSAO_TOTAL === "habilitada";
 

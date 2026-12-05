@@ -3,7 +3,7 @@
 import { getStore } from "@netlify/blobs";
 import { identificar, pode } from "../lib/equipe.mjs";
 import { lojaIdentidades } from "../lib/ra.mjs";
-import { migrarRas, preencherRaNasMatriculas } from "../lib/migracao-ra.mjs";
+import { migrarRas, preencherPessoas, preencherRaNasMatriculas } from "../lib/migracao-ra.mjs";
 import { reconstruirIndice, marcarIndicePronto } from "../lib/vinculo-academico.mjs";
 import { armazenamento } from "../lib/portal-lib.mjs";
 
@@ -38,6 +38,8 @@ export default async (req, context) => {
       const { id: _id, ...registro } = atual;
       await sistema.setJSON(`alunos/${alunoId}`, { ...registro, ra });
     }
+    // Pessoa (um RA) para matrículas antigas; depois, o RA nas matrículas
+    await preencherPessoas({ sistema, aplicar: true });
     // Matrículas recebem o RA depois que os alunos já têm o seu
     matriculasAplicadas = await preencherRaNasMatriculas({ identidades: lojaIdentidades(), sistema, portal: armazenamento(), aplicar: true });
     // Índice de acesso à graduação, reconstruído a partir dos cadastros. Só então ele passa a ser usado.
@@ -63,7 +65,8 @@ export default async (req, context) => {
   const matriculas = aplicar ? matriculasAplicadas : await preencherRaNasMatriculas({
     identidades: lojaIdentidades(), sistema, portal: armazenamento(), aplicar: false,
   });
-  return json(200, { ok: true, aplicado: aplicar, relatorio, matriculas });
+  const pessoas = await preencherPessoas({ sistema, aplicar: false });
+  return json(200, { ok: true, aplicado: aplicar, relatorio, matriculas, pessoas });
 };
 
 export const config = { path: "/api/admin/migrar-ra" };

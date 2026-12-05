@@ -86,3 +86,27 @@ export async function preencherRaNasMatriculas({ identidades, sistema, portal, a
   }
   return relatorio;
 }
+
+// Cria o registro de pessoa (pessoas/<RA>) para matrículas antigas que ainda não o têm,
+// e aponta a matrícula para a pessoa. Com aplicar=false, só conta.
+export async function preencherPessoas({ sistema, aplicar = false }) {
+  const relatorio = { semPessoa: 0, criadas: 0 };
+  const { blobs } = await sistema.list({ prefix: "alunos/" });
+  for (const b of blobs) {
+    const a = await sistema.get(b.key, { type: "json" });
+    if (!a || a.pessoaId || !a.ra) continue;
+    relatorio.semPessoa += 1;
+    const chave = `pessoas/${a.ra}`;
+    if (aplicar) {
+      if (!(await sistema.get(chave, { type: "json" }))) {
+        await sistema.setJSON(chave, {
+          ra: a.ra, nome: a.nome || "", email: normEmail(a.email), cpf: soDigitos(a.cpf),
+          criado_em: new Date().toISOString(), atualizado_em: new Date().toISOString(),
+        });
+        relatorio.criadas += 1;
+      }
+      await sistema.setJSON(b.key, { ...a, pessoaId: a.ra });
+    }
+  }
+  return relatorio;
+}

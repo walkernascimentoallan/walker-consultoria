@@ -3,9 +3,11 @@
 // A chave vem de BACKUP_CHAVE (64 caracteres hexadecimais = 32 bytes), guardada só no Netlify.
 // Sem chave, nenhuma cópia é gravada (falha fechada). Cópias antigas (formato sem cifra) continuam legíveis.
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { marcarIndicePronto, reconstruirIndice } from "./vinculo-academico.mjs";
 
 export const FORMATO = "wce-backup-2";
-const COLECOES = ["cursos", "alunos", "matriculas", "log"];
+// "pessoas" é a identidade acadêmica (um RA por pessoa). Sem ela na cópia, a pessoa se perderia.
+const COLECOES = ["cursos", "pessoas", "alunos", "matriculas", "log"];
 
 export function chaveDe(valor) {
   const hex = String(valor || "");
@@ -90,6 +92,9 @@ export async function restaurar(estado, destino, { nomeDestino, permitirProducao
     await destino.setJSON("config/geral", estado.config);
     contagem.config = 1;
   }
+  // O índice de acesso é derivado dos cadastros: reconstrói após restaurar, para não usar índice antigo
+  contagem.indiceAlunos = (await reconstruirIndice(destino)).alunos;
+  await marcarIndicePronto(destino);
   return contagem;
 }
 
@@ -101,6 +106,7 @@ export async function gravarCopia(origem, destino, chave, chaveRegistro) {
   return {
     chave: chaveRegistro,
     cursos: Object.keys(estado.cursos).length,
+    pessoas: Object.keys(estado.pessoas || {}).length,
     alunos: Object.keys(estado.alunos).length,
     matriculas: Object.keys(estado.matriculas).length,
     registros_log: Object.keys(estado.log).length,
