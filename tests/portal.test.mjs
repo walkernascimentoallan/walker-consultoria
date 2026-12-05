@@ -80,12 +80,23 @@ test("2. compra duplicada não cria nova matrícula nem duplica histórico", asy
   assert.equal(m.historico.length, 1);
 });
 
-test("3. compra cancelada não libera acesso", async () => {
+test("3. compra recusada não cria matrícula, registra a tentativa e não libera acesso", async () => {
   const s = new Armazenamento();
-  await enviar(s, aviso("refused"));
-  const m = await matriculaDe(s);
-  assert.equal(m.situacao, "cancelada");
+  const r = await enviar(s, aviso("refused", { webhook_event_type: "order_rejected" }));
+  assert.equal(r.acao, "registrar_recusa");
+  assert.equal(await matriculaDe(s), null);
   assert.equal(ativas(await matriculasDo(s, chaveAluno(EMAIL, CPF), IDS)).length, 0);
+  const historico = [...s.dados.keys()].filter((k) => k.startsWith(`historico-eventos/${chaveAluno(EMAIL, CPF)}/novo-marco/`));
+  assert.equal(historico.length, 1, "a tentativa fica registrada");
+});
+
+test("3b. recusa não altera uma matrícula ativa de outro pedido", async () => {
+  const s = new Armazenamento();
+  await enviar(s, aviso("paid"));
+  await enviar(s, { ...aviso("refused", { webhook_event_type: "order_rejected" }), order_id: "PED-RECUSADO" });
+  const m = await matriculaDe(s);
+  assert.equal(m.situacao, "ativa");
+  assert.equal(m.pedido, "PED-1");
 });
 
 test("4. reembolso bloqueia o acesso e impede reativação pelo mesmo pedido", async () => {
@@ -222,10 +233,11 @@ test("classificação dos avisos da Kiwify (valores da documentação oficial)",
   assert.equal(classificarEvento({ webhook_event_type: "order_approved", order_status: "paid" }), "ativar");
   assert.equal(classificarEvento({ webhook_event_type: "order_refunded", order_status: "refunded" }), "bloquear_reembolso");
   assert.equal(classificarEvento({ webhook_event_type: "chargeback", order_status: "chargedback" }), "bloquear_chargeback");
-  assert.equal(classificarEvento({ webhook_event_type: "order_rejected", order_status: "refused" }), "cancelar");
+  assert.equal(classificarEvento({ webhook_event_type: "order_rejected", order_status: "refused" }), "registrar_recusa");
+  assert.equal(classificarEvento({ webhook_event_type: "subscription_late" }), "registrar_assinatura");
   assert.equal(classificarEvento({ webhook_event_type: "billet_created", order_status: "waiting_payment" }), "atualizar");
-  // Assinatura cancelada não cancela compra à vista (evento de assinatura é ignorado aqui)
-  assert.equal(classificarEvento({ webhook_event_type: "subscription_canceled" }), "atualizar");
+  // Assinatura cancelada registra o cancelamento da recorrência, sem bloquear nem cancelar a compra
+  assert.equal(classificarEvento({ webhook_event_type: "subscription_canceled" }), "registrar_assinatura_cancelada");
   // Sem webhook_event_type, cai no order_status
   assert.equal(classificarEvento({ order_status: "paid" }), "ativar");
   assert.equal(classificarEvento({}), "atualizar");

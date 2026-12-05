@@ -324,3 +324,45 @@ test("a AVA aceita só a assinatura correta (teste direto no handler real)", asy
   }));
   assert.equal(r.status, 401);
 });
+
+// ---------- eventos independentes (recusa, assinatura, histórico) ----------
+
+test("compra recusada pelo webhook: não cria matrícula nem envia ao AVA, mas registra a tentativa", async () => {
+  const r = await avisoKiwify(compra({ order_status: "refused", webhook_event_type: "order_rejected", order_id: "PED-REC" }));
+  assert.equal(r.status, 200);
+  assert.equal(conteudoBruto("portal", chaveMatricula(chaveAluno(ALUNA.email, ALUNA.cpf), "novo-marco")), null);
+  assert.equal(conteudoBruto("ava-matriculas", `matriculas/${chaveAluno(ALUNA.email, ALUNA.cpf)}/novo-marco`), null);
+  const { acao } = await import("../../netlify/lib/portal-lib.mjs").then((m) => ({ acao: m.classificarEvento({ webhook_event_type: "order_rejected" }) }));
+  assert.equal(acao, "registrar_recusa");
+});
+
+test("assinatura cancelada não bloqueia uma compra à vista ativa", async () => {
+  await avisoKiwify(compra());
+  await avisoKiwify({ order_id: "PED-HTTP-1", order_status: "canceled", webhook_event_type: "subscription_canceled", Customer: { email: ALUNA.email, CPF: ALUNA.cpf }, Product: { product_name: "Novo Marco Regulatório na Prática" } });
+  const m = JSON.parse(conteudoBruto("portal", chaveMatricula(chaveAluno(ALUNA.email, ALUNA.cpf), "novo-marco")));
+  assert.equal(m.situacao, "ativa");
+});
+
+test("histórico por aluno guarda cada evento sem dados pessoais", async () => {
+  await avisoKiwify(compra());
+  await avisoKiwify(compra({ order_status: "refunded", webhook_event_type: "order_refunded" }));
+  const { chaveAluno: ca } = await import("../../netlify/lib/cert-lib.mjs");
+  const prefixo = `historico-eventos/${ca(ALUNA.email, ALUNA.cpf)}/novo-marco/`;
+  const { getStore } = await import("./fake-blobs.mjs");
+  const mapa = getStore({ name: "portal" })._mapa;
+  const chaves = [...mapa.keys()].filter((k) => k.startsWith(prefixo));
+  assert.equal(chaves.length, 2, "um registro por evento");
+  const textos = chaves.map((k) => mapa.get(k).valor.toString()).join("\n");
+  assert.ok(textos.includes("order_refunded"));
+  assert.ok(textos.includes("order_approved"));
+  assert.equal(textos.includes(ALUNA.email), false);
+  assert.equal(textos.includes(ALUNA.cpf), false);
+});
+
+test("aprovação posterior do mesmo pedido não reativa matrícula bloqueada por reembolso", async () => {
+  await avisoKiwify(compra());
+  await avisoKiwify(compra({ order_status: "refunded", webhook_event_type: "order_refunded" }));
+  await avisoKiwify(compra());
+  const m = JSON.parse(conteudoBruto("portal", chaveMatricula(chaveAluno(ALUNA.email, ALUNA.cpf), "novo-marco")));
+  assert.equal(m.situacao, "bloqueada_reembolso");
+});

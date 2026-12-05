@@ -36,12 +36,23 @@ Estado: **protótipo em homologação local.** Não publicado. Branch: `portal-a
 
 ## Eventos da Kiwify (documentação oficial)
 
-Fonte: https://docs.kiwify.com.br/api-reference/webhooks/receiving.md
+Fontes: `docs.kiwify.com.br/api-reference/webhooks/receiving.md` e `subscription-events.md`.
 
-- Envio: `POST` com JSON, parâmetro `signature` na URL (HMAC-SHA1 hex do corpo cru, chave = token do webhook). O código já valida assim.
-- Tipo: campo `webhook_event_type`. Valores usados: `order_approved`, `order_refunded`, `chargeback`, `order_rejected`. Eventos `subscription_*`, `billet_created` e `pix_created` não mudam matrícula de curso à vista.
-- Status do pedido: `order_status` com `paid`, `refunded`, `chargedback`, `refused`, `waiting_payment`.
-- **Não confirmado pela documentação pública:** os nomes `Customer` (e-mail e CPF) e `Product` (`product_name`, `product_id`) usados no código. Confirme com um aviso real de homologação.
+| Evento (`webhook_event_type`) | `order_status` | Tratamento no portal |
+| --- | --- | --- |
+| `order_approved` | `paid` | Libera a matrícula e envia `Cursando` ao AVA |
+| `order_rejected` (gatilho `compra_recusada`) | `refused` | Não libera. Registra a tentativa no histórico do aluno. Não altera matrícula existente de outro pedido |
+| `order_refunded` (gatilho `compra_reembolsada`) | `refunded` | Bloqueia o acesso e envia `Bloqueada` ao AVA. Registra o evento |
+| `chargeback` | `chargedback` | Bloqueia o acesso e envia `Bloqueada` ao AVA. Registra o evento |
+| `subscription_canceled` | (order_status da assinatura) | Registra o cancelamento da recorrência. **Não bloqueia nem presume reembolso** |
+| `subscription_late`, `subscription_renewed` | — | Registra o evento |
+
+- **Cancelamento de compra avulsa:** a documentação não descreve esse caso. Não existe evento fictício para ele. Só há `compra_recusada` (recusa) e `subscription_canceled` (assinatura).
+- **Motivo da recusa:** a documentação só cita `card_rejection_reason` no payload de `subscription_late`. Para compra recusada não há campo documentado. O histórico guarda o payload sem dados pessoais, para conferir o que chega de fato.
+- **Campos `Customer` e `Product`:** não aparecem na documentação pública. Estão confirmados apenas pelos logs de homologação.
+- **Histórico:** cada evento de cada aluno e curso fica em `historico-eventos/<hash>/<curso>/`. A matrícula mantém também o próprio histórico de mudanças.
+- **Assinatura:** o portal não vende assinatura. O tratamento acima existe para não confundir esses avisos com compra à vista.
+- Autenticação: `signature` (HMAC-SHA1 do corpo cru, com o token) — confirmada na documentação.
 
 ## Integração com o AVA (branch `api-matriculas` em `sga-ava`)
 

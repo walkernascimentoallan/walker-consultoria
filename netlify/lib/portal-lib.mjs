@@ -5,6 +5,7 @@ import { createHash, createHmac, randomInt, randomUUID } from "node:crypto";
 import { getStore } from "@netlify/blobs";
 import { chaveAluno } from "./cert-lib.mjs";
 import { igual } from "./seguranca.mjs";
+import { sanitizar } from "./log-seguro.mjs";
 
 export const LIMITE_TENTATIVAS = 5;
 export const MINUTOS_CODIGO = 10;
@@ -16,29 +17,31 @@ export const armazenamentoMateriais = () => getStore({ name: "materiais", consis
 
 const hmac = (texto, segredo) => createHmac("sha256", segredo).update(texto).digest("hex");
 
-// Valores de webhook_event_type e order_status conforme a documentação da Kiwify
-// (docs.kiwify.com.br/api-reference/webhooks/receiving). Eventos de assinatura e
-// de boleto/pix não mudam matrícula de curso à vista.
+// Valores conforme a documentação oficial da Kiwify
+// (receiving.md e subscription-events.md). Compra recusada e assinatura não mudam acesso.
 const POR_EVENTO = {
   order_approved: "ativar",
   order_refunded: "bloquear_reembolso",
   chargeback: "bloquear_chargeback",
-  order_rejected: "cancelar",
+  order_rejected: "registrar_recusa",
+  subscription_canceled: "registrar_assinatura_cancelada",
+  subscription_late: "registrar_assinatura",
+  subscription_renewed: "registrar_assinatura",
 };
 const POR_STATUS = {
   paid: "ativar",
   refunded: "bloquear_reembolso",
   chargedback: "bloquear_chargeback",
-  refused: "cancelar",
+  refused: "registrar_recusa",
 };
+// Ações que só registram o evento no histórico, sem mudar a matrícula
+export const SO_REGISTRA = new Set(["registrar_recusa", "registrar_assinatura", "registrar_assinatura_cancelada"]);
 
-// Traduz o aviso da Kiwify em uma ação sobre a matrícula. Prioriza webhook_event_type.
+// Traduz o aviso da Kiwify em uma ação. Prioriza webhook_event_type; order_status é o reserva.
 export function classificarEvento(dados) {
   const evento = String(dados.webhook_event_type || "").toLowerCase();
   if (POR_EVENTO[evento]) return POR_EVENTO[evento];
-  if (evento.startsWith("subscription_") || evento === "billet_created" || evento === "pix_created") {
-    return "atualizar";
-  }
+  if (evento.startsWith("subscription_")) return "registrar_assinatura";
   const status = String(dados.order_status || "").toLowerCase();
   return POR_STATUS[status] || "atualizar";
 }
@@ -81,6 +84,7 @@ export function proximoEstado(atual, { acao, pedido, nome, agora }) {
   const mesmoPedido = Boolean(atual) && atual.pedido === pedido;
   const nomeFinal = nome || (atual && atual.nome) || "";
 
+  if (SO_REGISTRA.has(acao)) return atual;
   if (acao === "atualizar") {
     if (!atual || !nome || atual.nome === nome) return atual;
     return { ...atual, nome };
@@ -141,6 +145,16 @@ export async function processarCompra(s, { bruto, dados, curso, email, cpf, sinc
       pedido: matricula.pedido || "",
     });
   }
+
+  // Histórico de todos os eventos do aluno no curso (sem dados pessoais)
+  await s.setJSON(`historico-eventos/${chaveAluno(email, cpf)}/${curso.id}/${agora}-${idEvento.slice(0, 16)}`, {
+    acao,
+    status: dados.order_status || null,
+    evento: dados.webhook_event_type || null,
+    pedido,
+    em: agora,
+    payload: sanitizar(dados),
+  }, { onlyIfNew: true });
 
   await s.setJSON(`eventos/${idEvento}`, { acao, pedido, curso: curso.id, em: agora }, { onlyIfNew: true });
   return { duplicado: false, acao, mudou, situacao: matricula ? matricula.situacao : null };
