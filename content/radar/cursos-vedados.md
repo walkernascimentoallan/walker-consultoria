@@ -18,7 +18,7 @@ O novo marco tirou do formato a distância os cursos em que a prática, o labora
 
 ## Quem saiu do EAD
 
-- **Somente presencial:** Medicina, Direito, Odontologia, Psicologia e Enfermagem. Medicina não admite nenhuma carga horária a distância.
+- **Somente presencial:** Medicina, Direito, Odontologia, Psicologia e Enfermagem. Medicina tem regra própria (§ 3º do art. 5º do decreto), por isso leia o texto integral antes de decidir.
 - **Presencial ou semipresencial:** os demais cursos da área da saúde e as licenciaturas, além de outras áreas listadas na Portaria MEC nº 378/2025, como as engenharias.
 
 ## E os alunos que já estão matriculados?
