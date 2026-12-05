@@ -113,3 +113,10 @@ Testes em memória usaram o handler real do AVA. A integração entre dois sites
   ```
 - Agendamento diário (`portal-limpeza`): **não ativado em produção**. Só ativar com autorização expressa.
 - Cada execução registra data, duração, contagens e falhas, sem dados pessoais.
+
+## 8. Gestão Acadêmica: acesso individual e cópias cifradas (fase de segurança)
+
+- Detalhes em `docs/gestao-seguranca.md` e `docs/backup-auditoria.md`.
+- Variáveis novas: `BACKUP_CHAVE` (obrigatória para o backup gravar) e `GESTAO_EXCLUSAO_TOTAL` (deve ficar **ausente**; só habilitar durante a operação autorizada).
+- Variáveis a **remover** no Netlify: `ACESSO_TEMPORARIO` e `LEADS_TOKEN`.
+- Gerar a chave: `openssl rand -hex 32`. Guardar fora do repositório.

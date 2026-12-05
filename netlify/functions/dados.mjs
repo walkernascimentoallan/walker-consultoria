@@ -6,9 +6,10 @@
 // Toda gravação é registrada em log (quem, o quê, quando).
 import { getStore } from "@netlify/blobs";
 import { CORS_SITE, EMAIL_RE, texto } from "../lib/seguranca.mjs";
-import { sessaoTemp } from "../lib/acesso-temp.mjs";
+import { identificar, pode, permissaoDaOperacao } from "../lib/equipe.mjs";
+import { chaveDe, desempacotar } from "../lib/backup-lib.mjs";
 
-const PERFIS = ["admin", "secretaria", "coordenacao"];
+
 const SITUACOES = ["Cursando", "Aprovado", "Reprovado", "Progressão Parcial", "Concluído"];
 const STATUS_ALUNO = ["Ativo", "Trancado", "Concluído", "Desligado"];
 const NIVEIS = ["Graduação", "Pós-graduação", "Curso livre"];
@@ -131,10 +132,12 @@ async function aplicar(s, estado, { op, col, id, data }) {
   await s.setJSON(`${col}/${id}`, novo);
 }
 
-async function registrar(s, usuario, { op, col, id }) {
+// Trilha de auditoria: quem (conta individual), o quê, em qual registro e quando
+async function registrar(s, identidade, { op, col, id }) {
   const agora = new Date().toISOString();
   await s.setJSON(`log/${agora}-${Math.random().toString(36).slice(2, 8)}`, {
-    quem: usuario.email || "desconhecido",
+    quem: identidade.quem,
+    perfis: identidade.perfis.join(","),
     op,
     col,
     id: id || "geral",
@@ -145,24 +148,27 @@ async function registrar(s, usuario, { op, col, id }) {
 export default async (req, context) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_SITE });
 
-  let usuario = context.clientContext && context.clientContext.user;
-  if (!usuario && sessaoTemp(req)) usuario = { email: "acesso-temporario", app_metadata: { roles: ["admin"] } };
-  if (!usuario) return json(401, { erro: "não autorizado" });
-  const perfis = (usuario.app_metadata && usuario.app_metadata.roles) || [];
-  if (!perfis.some((p) => PERFIS.includes(p))) return json(403, { erro: "sem permissão" });
+  // Só conta individual do Netlify Identity. Não há senha compartilhada.
+  const identidade = identificar(context);
+  if (!identidade) return json(401, { erro: "não autorizado" });
+  if (!identidade.perfis.length) return json(403, { erro: "sem permissão" });
 
   const dados = getStore({ name: "sistema", consistency: "strong" });
 
   if (req.method === "GET") {
     const url = new URL(req.url);
     if (url.searchParams.get("acao") === "backup") {
-      if (!perfis.includes("admin")) return json(403, { erro: "somente administradores" });
+      if (!pode(identidade, "backup")) return json(403, { erro: "sem permissão para cópias de segurança" });
       const b = getStore({ name: "backups", consistency: "strong" });
       const { blobs } = await b.list();
       if (!blobs.length) return json(404, { erro: "nenhum backup ainda" });
       const ultimo = blobs.map((x) => x.key).sort().pop();
-      return json(200, { chave: ultimo, backup: await b.get(ultimo, { type: "json" }) });
+      const pacote = await b.get(ultimo, { type: "json" });
+      // Abre a cópia cifrada só para quem tem permissão; a leitura também fica no log
+      await registrar(dados, identidade, { op: "ler_backup", col: "backups", id: ultimo });
+      return json(200, { chave: ultimo, backup: desempacotar(pacote, chaveDe(process.env.BACKUP_CHAVE)) });
     }
+    if (!pode(identidade, "ler")) return json(403, { erro: "sem permissão" });
     const col = url.searchParams.get("col");
     if (!col || !["cursos", "alunos", "matriculas", "config"].includes(col)) return json(400, { erro: "coleção inválida" });
     const { blobs } = await dados.list({ prefix: col + "/" });
@@ -182,6 +188,8 @@ export default async (req, context) => {
   }
   const { op, col, id, data } = corpo || {};
   if (!["set", "update", "delete"].includes(op) || !COLS.includes(col)) return json(400, { erro: "operação inválida" });
+  // Permissão por operação: excluir e alterar configuração são mais restritos que gravar
+  if (!pode(identidade, permissaoDaOperacao(op, col))) return json(403, { erro: "sem permissão para esta operação" });
   if (col !== "config" && !(typeof id === "string" && /^[a-z0-9]{4,40}$/i.test(id))) {
     return json(400, { erro: "identificador inválido" });
   }
@@ -190,7 +198,7 @@ export default async (req, context) => {
   try {
     const estado = await lerTudo(dados);
     await aplicar(dados, estado, { op, col, id, data });
-    await registrar(dados, usuario, { op, col, id });
+    await registrar(dados, identidade, { op, col, id });
     return json(200, { ok: true });
   } catch (e) {
     if (e instanceof Erro) return json(e.status, { erro: e.message });

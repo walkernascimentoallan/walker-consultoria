@@ -1,11 +1,9 @@
 // Verificação de históricos emitidos.
-// POST (equipe ou acesso temporário): registra a emissão com o código.
+// POST (conta individual da equipe com permissão de gravar): registra a emissão com o código.
 // GET ?codigo=XXXX (público): confirma se o código existe e devolve os dados básicos.
 import { getStore } from "@netlify/blobs";
 import { CORS_SITE, limitar, origemValida, texto } from "../lib/seguranca.mjs";
-import { sessaoTemp } from "../lib/acesso-temp.mjs";
-
-const PERFIS = ["admin", "secretaria", "coordenacao"];
+import { identificar, pode } from "../lib/equipe.mjs";
 const CODIGO_RE = /^[A-Z0-9]{8,24}$/;
 
 const json = (status, corpo) =>
@@ -30,10 +28,7 @@ export default async (req, context) => {
   if (req.method !== "POST") return json(405, { erro: "método não permitido" });
   if (!origemValida(req)) return json(403, { erro: "origem não permitida" });
 
-  let usuario = context.clientContext && context.clientContext.user;
-  const perfis = (usuario && usuario.app_metadata && usuario.app_metadata.roles) || [];
-  const autorizado = (usuario && perfis.some((p) => PERFIS.includes(p))) || sessaoTemp(req);
-  if (!autorizado) return json(401, { erro: "não autorizado" });
+  if (!pode(identificar(context), "gravar")) return json(401, { erro: "não autorizado" });
 
   let corpo;
   try { corpo = await req.json(); } catch { return json(400, { erro: "dados inválidos" }); }

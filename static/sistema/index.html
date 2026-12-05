@@ -488,8 +488,8 @@ function renderDados() {
       </form>
     </div>
     <div class="card">
-      <h2>Apagar tudo</h2>
-      <button class="danger" id="btnReset">Apagar todos os dados compartilhados</button>
+      <h2>Exclusão total</h2>
+      <p class="muted">Não disponível nesta tela. A exclusão total exige autorização do proprietário e cópia de segurança prévia.</p>
     </div>`;
 }
 
@@ -893,15 +893,6 @@ document.addEventListener('click', async e => {
     return;
   }
 
-  if (e.target.id === 'btnReset') {
-    if (!confirm('Apagar todos os cursos, alunos e matrículas compartilhados? Esta ação não pode ser desfeita.')) return;
-    gravar(async () => {
-      for (const col of ['matriculas', 'alunos', 'cursos']) {
-        for (const r of state[col]) await removeDoc(col, r.id);
-      }
-      await store.doc(CONFIG_PATH).delete();
-    });
-  }
 });
 
 document.addEventListener('change', e => {
@@ -1038,14 +1029,11 @@ document.addEventListener('submit', e => {
     try { localStorage.setItem('tema', html.dataset.theme); } catch (e) {}
     sync();
   });
-  document.getElementById('sair').addEventListener('click', () => { fetch('/api/acesso-temp', { method: 'DELETE' }).finally(() => { netlifyIdentity.logout(); location.href = '/acesso/'; }); });
+  document.getElementById('sair').addEventListener('click', () => { netlifyIdentity.logout(); location.href = '/acesso/'; });
 })();
 
-async function temSessaoTemp() {
-  try { const r = await fetch('/api/acesso-temp', { cache: 'no-store' }); return (await r.json()).ok === true; } catch (e) { return false; }
-}
 netlifyIdentity.on('init', async u => {
-  if (!u && !(await temSessaoTemp())) { location.href = '/acesso/'; return; }
+  if (!u) { location.href = '/acesso/'; return; }
   iniciar();
 });
 netlifyIdentity.init();

@@ -15,21 +15,21 @@
       marco: {
         nome: "Novo Marco Regulatório na Prática",
         preco: "R$ 29,90",
-        url: "https://kiwify.com.br/TODO-marco",
+        url: "", // preencher com o link oficial da Kiwify quando a venda abrir
         resumo: "Entenda o que muda na oferta, na avaliação e na gestão das IES, e como se adaptar sem perder tempo.",
         para: "para gestores e coordenadores que precisam aplicar as novas regras"
       },
       polos: {
         nome: "Gestão de Polos EAD",
         preco: "R$ 29,90",
-        url: "https://kiwify.com.br/TODO-polos",
+        url: "", // preencher com o link oficial da Kiwify quando a venda abrir
         resumo: "Rotinas, indicadores e processos para polos de apoio presencial, do atendimento à matrícula.",
         para: "para quem coordena polos e equipes de atendimento"
       },
       captacao: {
         nome: "Captação de Recursos para Instituições de Ensino",
         preco: "R$ 29,90",
-        url: "https://kiwify.com.br/TODO-captacao",
+        url: "", // preencher com o link oficial da Kiwify quando a venda abrir
         resumo: "Estratégias de captação para IES, do planejamento à execução, com foco em resultado.",
         para: "para quem lidera captação e relacionamento com alunos"
       }
@@ -215,10 +215,16 @@
         var c = CONFIG.cursos[no.matricula];
         var a = document.createElement("a");
         a.className = "wb-cta";
-        a.href = c.url;
         a.target = "_blank";
         a.rel = "noopener";
-        a.textContent = "Fazer matrícula · " + c.preco;
+        if (c.url) {
+          a.href = c.url;
+          a.textContent = "Fazer matrícula · " + c.preco;
+        } else {
+          // Sem checkout publicado: não se oferece compra. O visitante entra na lista de espera.
+          a.href = CONFIG.whatsapp;
+          a.textContent = "Entrar na lista de espera";
+        }
         linha("bot", a);
       }
       no.opcoes.forEach(function (op) {

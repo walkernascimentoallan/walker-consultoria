@@ -91,13 +91,8 @@ select.etapa{min-width:130px}
   <section id="login" class="login" style="display:none">
     <div class="card">
       <h2>Entrar no funil</h2>
-      <form id="fToken">
-        <label>Senha do funil
-          <input id="token" type="password" autocomplete="off" required>
-        </label>
-        <button type="submit" style="width:100%">Carregar</button>
-      </form>
-      <p class="muted">Use a senha configurada como LEADS_TOKEN no Netlify.</p>
+      <p class="muted">O acesso é individual. Entre com a sua conta da equipe.</p>
+      <a class="btn" href="/acesso/" style="display:block;text-align:center">Entrar com minha conta</a>
     </div>
   </section>
 
@@ -321,13 +316,10 @@ function exportarCsv() {
   a.click();
 }
 
-async function temSessaoTemp() {
-  try { const r = await fetch('/api/acesso-temp', { cache: 'no-store' }); return (await r.json()).ok === true; } catch (e) { return false; }
-}
-netlifyIdentity.on('init', async u => { if (u || (await temSessaoTemp())) carregar(); else location.href = '/acesso/'; });
+netlifyIdentity.on('init', async u => { if (u) carregar(); else location.href = '/acesso/'; });
 netlifyIdentity.init();
 document.getElementById('btnAtualizar').addEventListener('click', carregar);
-document.getElementById('btnSair').addEventListener('click', () => { fetch('/api/acesso-temp', { method: 'DELETE' }).finally(() => { netlifyIdentity.logout(); location.href = '/acesso/'; }); });
+document.getElementById('btnSair').addEventListener('click', () => { netlifyIdentity.logout(); location.href = '/acesso/'; });
 document.getElementById('btnCsv').addEventListener('click', exportarCsv);
 document.getElementById('busca').addEventListener('input', desenharTabela);
 document.getElementById('filtroEtapa').addEventListener('change', desenharTabela);
