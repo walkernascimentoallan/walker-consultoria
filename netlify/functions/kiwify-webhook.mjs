@@ -3,6 +3,7 @@
 import { store, somaStats, chaveAluno, chaveCpf, cursoDoProduto, assinaturaKiwifyOk, json, cpfValido, normEmail, soDigitos } from "../lib/cert-lib.mjs";
 import { armazenamento, cursoDoProdutoPortal, processarCompra } from "../lib/portal-lib.mjs";
 import { enviarAva } from "../lib/ava-cliente.mjs";
+import { sanitizar } from "../lib/log-seguro.mjs";
 import CATALOGO_PORTAL from "../portal/catalogo.json" with { type: "json" };
 
 export default async (req) => {
@@ -15,6 +16,8 @@ export default async (req) => {
 
   let d;
   try { d = JSON.parse(raw); } catch { return json({ ok: false }, 400); }
+  // Registro sem dados pessoais, para conferir os eventos reais nos logs da Netlify
+  console.log("kiwify-evento", JSON.stringify(sanitizar(d)));
   const cli = d.Customer || d.customer || {};
   const prod = d.Product || d.product || {};
   const email = cli.email, cpf = cli.CPF || cli.cpf || cli.document;

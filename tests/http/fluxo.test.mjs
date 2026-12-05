@@ -1,0 +1,326 @@
+// Testes HTTP do Portal do Aluno: executam os handlers reais (webhook, código, sessão,
+// materiais, upload) com cookies, assinatura e o AVA. Rodar com: node --test tests/http/fluxo.test.mjs
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { createHmac, createHash } from "node:crypto";
+import { AMBIENTE, mensagens, carregarAva } from "./ambiente.mjs";
+import { limparLojas, conteudoBruto } from "./fake-blobs.mjs";
+// Imports dinâmicos: precisam vir depois do hook de Blobs (ver ambiente.mjs)
+const { assinarSessao, chaveMatricula } = await import("../../netlify/lib/portal-lib.mjs");
+const { chaveAluno } = await import("../../netlify/lib/cert-lib.mjs");
+
+const { default: webhook } = await import("../../netlify/functions/kiwify-webhook.mjs");
+const { default: codigo } = await import("../../netlify/functions/portal-codigo.mjs");
+const { default: entrar } = await import("../../netlify/functions/portal-entrar.mjs");
+const { default: sessao } = await import("../../netlify/functions/portal-sessao.mjs");
+const { default: material } = await import("../../netlify/functions/portal-material.mjs");
+const { default: adminMaterial } = await import("../../netlify/functions/portal-admin-material.mjs");
+
+const ALUNA = { email: "aluna@exemplo.com", cpf: "52998224725" };
+const OUTRO = { email: "outra@exemplo.com", cpf: "11144477735" };
+const PDF = Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.alloc(2048, 0x41), Buffer.from("\n%%EOF")]);
+
+beforeEach(() => {
+  limparLojas();
+  mensagens.length = 0;
+  process.env.PORTAL_SEGREDO = AMBIENTE.PORTAL_SEGREDO;
+  process.env.BREVO_API_KEY = AMBIENTE.BREVO_API_KEY;
+});
+
+function req(caminho, { metodo = "GET", corpo, cookie, origem, ip = "10.0.0.1", cabecalhos = {} } = {}) {
+  const h = new Headers({ "x-nf-client-connection-ip": ip, ...cabecalhos });
+  if (corpo !== undefined) h.set("content-type", "application/json");
+  if (cookie) h.set("cookie", cookie);
+  if (origem) h.set("origin", origem);
+  const body = corpo === undefined ? undefined : typeof corpo === "string" ? corpo : JSON.stringify(corpo);
+  return new Request(`https://walkerconsultoria.com.br${caminho}`, { method: metodo, headers: h, body });
+}
+
+const compra = (extra = {}) => ({
+  order_id: "PED-HTTP-1",
+  order_status: "paid",
+  webhook_event_type: "order_approved",
+  Customer: { email: ALUNA.email, CPF: ALUNA.cpf, full_name: "Aluna Teste" },
+  Product: { product_name: "Novo Marco Regulatório na Prática", product_id: "p-nm" },
+  ...extra,
+});
+
+const assinatura = (bruto) => createHmac("sha1", AMBIENTE.KIWIFY_TOKEN).update(bruto).digest("hex");
+
+async function avisoKiwify(dados, { assinaturaFalsa = false } = {}) {
+  const bruto = JSON.stringify(dados);
+  const sig = assinaturaFalsa ? "00".repeat(20) : assinatura(bruto);
+  return webhook(req(`/api/kiwify?signature=${sig}`, { metodo: "POST", corpo: bruto }));
+}
+
+async function pedirCodigo(alvo = ALUNA, ip) {
+  return codigo(req("/api/portal/codigo", { metodo: "POST", corpo: alvo, ip, origem: "https://walkerconsultoria.com.br" }));
+}
+
+const codigoDoEmail = () => {
+  const m = mensagens[mensagens.length - 1];
+  return m ? m.texto.match(/é (\d{6})\./)[1] : null;
+};
+
+async function loginCompleto(alvo = ALUNA) {
+  await pedirCodigo(alvo);
+  const resp = await entrar(req("/api/portal/entrar", { metodo: "POST", corpo: { ...alvo, codigo: codigoDoEmail() }, origem: "https://walkerconsultoria.com.br" }));
+  assert.equal(resp.status, 200, "login deve funcionar");
+  return resp.headers.get("set-cookie").split(";")[0];
+}
+
+async function subirPdf(curso = "novo-marco", arquivo = "novo-marco-apostila.pdf", corpo = PDF, token = AMBIENTE.PORTAL_ADMIN_SEGREDO) {
+  return adminMaterial(new Request(`https://walkerconsultoria.com.br/api/portal/admin/material?curso=${curso}&arquivo=${arquivo}`, {
+    method: "PUT",
+    headers: { authorization: `Bearer ${token}` },
+    body: corpo,
+  }));
+}
+
+// ---------- compra e AVA ----------
+
+test("compra aprovada: webhook libera a matrícula e envia ao AVA real", async () => {
+  const r = await avisoKiwify(compra());
+  assert.equal(r.status, 200);
+  const m = JSON.parse(conteudoBruto("portal", chaveMatricula(chaveAluno(ALUNA.email, ALUNA.cpf), "novo-marco")));
+  assert.equal(m.situacao, "ativa");
+  const ava = await conteudoBruto("ava-matriculas", `matriculas/${chaveAluno(ALUNA.email, ALUNA.cpf)}/novo-marco`);
+  assert.ok(ava, "AVA deve ter a matrícula");
+  assert.equal(JSON.parse(ava).situacao, "Cursando");
+  assert.equal(JSON.parse(ava).disciplinas[0].modulos.length, 4);
+});
+
+test("assinatura inválida no webhook: 401 e nada gravado", async () => {
+  const r = await avisoKiwify(compra(), { assinaturaFalsa: true });
+  assert.equal(r.status, 401);
+  assert.equal(conteudoBruto("portal", chaveMatricula(chaveAluno(ALUNA.email, ALUNA.cpf), "novo-marco")), null);
+});
+
+test("reembolso e chargeback bloqueiam no portal e no AVA", async () => {
+  await avisoKiwify(compra());
+  await avisoKiwify(compra({ order_status: "refunded", webhook_event_type: "order_refunded" }));
+  const m = JSON.parse(conteudoBruto("portal", chaveMatricula(chaveAluno(ALUNA.email, ALUNA.cpf), "novo-marco")));
+  assert.equal(m.situacao, "bloqueada_reembolso");
+  const ava = JSON.parse(conteudoBruto("ava-matriculas", `matriculas/${chaveAluno(ALUNA.email, ALUNA.cpf)}/novo-marco`));
+  assert.equal(ava.situacao, "Bloqueada");
+});
+
+test("reenvio do mesmo aviso não cria nova matrícula nem altera o AVA", async () => {
+  const dados = compra();
+  await avisoKiwify(dados);
+  const antes = conteudoBruto("ava-matriculas", `matriculas/${chaveAluno(ALUNA.email, ALUNA.cpf)}/novo-marco`).toString();
+  const r = await avisoKiwify(dados);
+  assert.equal(r.status, 200);
+  assert.equal(conteudoBruto("ava-matriculas", `matriculas/${chaveAluno(ALUNA.email, ALUNA.cpf)}/novo-marco`).toString(), antes);
+});
+
+test("log do webhook não contém e-mail nem CPF", async () => {
+  const linhas = [];
+  const original = console.log;
+  console.log = (...args) => linhas.push(args.join(" "));
+  try { await avisoKiwify(compra()); } finally { console.log = original; }
+  const registro = linhas.filter((l) => l.startsWith("kiwify-evento")).join("\n");
+  assert.ok(registro.includes("order_approved"), "registra o evento");
+  assert.equal(registro.includes(ALUNA.email), false);
+  assert.equal(registro.includes(ALUNA.cpf), false);
+  assert.equal(registro.includes("Aluna Teste"), false);
+});
+
+// ---------- login ----------
+
+test("código: resposta igual para quem comprou e para quem não comprou; só quem comprou recebe e-mail", async () => {
+  await avisoKiwify(compra());
+  const comCompra = await pedirCodigo(ALUNA);
+  const semCompra = await pedirCodigo(OUTRO);
+  assert.equal(comCompra.status, 200);
+  assert.equal(semCompra.status, 200);
+  assert.deepEqual(await comCompra.json(), await semCompra.json());
+  assert.equal(mensagens.length, 1, "apenas uma mensagem enviada");
+  assert.equal(mensagens[0].para, ALUNA.email);
+  assert.equal(mensagens[0].remetente, AMBIENTE.PORTAL_REMETENTE);
+});
+
+test("código errado: 401; código certo: 200 com cookie HttpOnly, Secure e SameSite=Strict", async () => {
+  await avisoKiwify(compra());
+  await pedirCodigo(ALUNA);
+  const errado = await entrar(req("/api/portal/entrar", { metodo: "POST", corpo: { ...ALUNA, codigo: codigoDoEmail() === "000000" ? "111111" : "000000" }, origem: "https://walkerconsultoria.com.br" }));
+  assert.equal(errado.status, 401);
+  const certo = await entrar(req("/api/portal/entrar", { metodo: "POST", corpo: { ...ALUNA, codigo: codigoDoEmail() }, origem: "https://walkerconsultoria.com.br" }));
+  assert.equal(certo.status, 200);
+  const cookie = certo.headers.get("set-cookie");
+  assert.match(cookie, /portal_sessao=/);
+  assert.match(cookie, /HttpOnly/);
+  assert.match(cookie, /Secure/);
+  assert.match(cookie, /SameSite=Strict/);
+  assert.match(cookie, /Path=\/api\/portal/);
+});
+
+test("código não pode ser reutilizado depois do login", async () => {
+  await avisoKiwify(compra());
+  await pedirCodigo(ALUNA);
+  const c = codigoDoEmail();
+  await entrar(req("/api/portal/entrar", { metodo: "POST", corpo: { ...ALUNA, codigo: c } }));
+  const de_novo = await entrar(req("/api/portal/entrar", { metodo: "POST", corpo: { ...ALUNA, codigo: c } }));
+  assert.equal(de_novo.status, 401);
+});
+
+test("cinco erros bloqueiam o código mesmo se for o correto", async () => {
+  await avisoKiwify(compra());
+  await pedirCodigo(ALUNA);
+  const c = codigoDoEmail();
+  const palpite = c === "000000" ? "111111" : "000000";
+  for (let i = 0; i < 5; i++) {
+    await entrar(req("/api/portal/entrar", { metodo: "POST", corpo: { ...ALUNA, codigo: palpite } }));
+  }
+  const r = await entrar(req("/api/portal/entrar", { metodo: "POST", corpo: { ...ALUNA, codigo: c } }));
+  assert.equal(r.status, 401);
+});
+
+test("origem de outro site é recusada no pedido de código", async () => {
+  const r = await codigo(req("/api/portal/codigo", { metodo: "POST", corpo: ALUNA, origem: "https://site-malicioso.example" }));
+  assert.equal(r.status, 403);
+  assert.equal(mensagens.length, 0);
+});
+
+test("muitos pedidos de código pelo mesmo IP: 429", async () => {
+  let ultimo;
+  for (let i = 0; i < 6; i++) ultimo = await pedirCodigo(OUTRO, "10.9.9.9");
+  assert.equal(ultimo.status, 429);
+});
+
+test("sem chave do Brevo: o pedido responde igual e nenhuma mensagem é enviada", async () => {
+  await avisoKiwify(compra());
+  delete process.env.BREVO_API_KEY;
+  try {
+    const r = await pedirCodigo(ALUNA);
+    assert.equal(r.status, 200);
+    assert.equal(mensagens.length, 0);
+  } finally {
+    process.env.BREVO_API_KEY = AMBIENTE.BREVO_API_KEY;
+  }
+});
+
+test("sem PORTAL_SEGREDO o portal responde 503", async () => {
+  const antes = process.env.PORTAL_SEGREDO;
+  delete process.env.PORTAL_SEGREDO;
+  try {
+    const r = await pedirCodigo(ALUNA);
+    assert.equal(r.status, 503);
+  } finally {
+    process.env.PORTAL_SEGREDO = antes;
+  }
+});
+
+// ---------- sessão e materiais ----------
+
+test("sessão: lista o curso adquirido com materiais; sem cookie, 401", async () => {
+  await avisoKiwify(compra());
+  const cookie = await loginCompleto();
+  const r = await sessao(req("/api/portal/sessao", { cookie }));
+  assert.equal(r.status, 200);
+  const corpo = await r.json();
+  const nm = corpo.cursos.find((c) => c.id === "novo-marco");
+  assert.equal(nm.situacao, "ativa");
+  assert.equal(nm.materiais.length, 3);
+  assert.equal((await sessao(req("/api/portal/sessao"))).status, 401);
+});
+
+test("sessão expirada ou forjada: 401", async () => {
+  await avisoKiwify(compra());
+  const hash = chaveAluno(ALUNA.email, ALUNA.cpf);
+  const expirada = assinarSessao(hash, AMBIENTE.PORTAL_SEGREDO, Date.now() - 9 * 3600 * 1000);
+  assert.equal((await sessao(req("/api/portal/sessao", { cookie: `portal_sessao=${expirada}` }))).status, 401);
+  const forjada = assinarSessao(hash, "outro-segredo");
+  assert.equal((await sessao(req("/api/portal/sessao", { cookie: `portal_sessao=${forjada}` }))).status, 401);
+});
+
+test("logout limpa o cookie", async () => {
+  const r = await sessao(req("/api/portal/sessao", { metodo: "DELETE" }));
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get("set-cookie"), /Max-Age=0/);
+});
+
+test("download sem sessão: 401", async () => {
+  const r = await material(req("/api/portal/material?curso=novo-marco&id=apostila"));
+  assert.equal(r.status, 401);
+});
+
+test("upload: sem o segredo do responsável, 401", async () => {
+  const r = await subirPdf("novo-marco", "novo-marco-apostila.pdf", PDF, "errado");
+  assert.equal(r.status, 401);
+});
+
+test("upload: conteúdo que não é PDF, 422", async () => {
+  const r = await subirPdf("novo-marco", "novo-marco-apostila.pdf", Buffer.from("<html>nao</html>"));
+  assert.equal(r.status, 422);
+});
+
+test("upload: nome fora do catálogo do curso, 422 (sem gravar em caminho livre)", async () => {
+  const r = await subirPdf("novo-marco", "../../segredo.pdf", PDF);
+  assert.equal(r.status, 422);
+  const r2 = await subirPdf("curso-inexistente", "novo-marco-apostila.pdf", PDF);
+  assert.equal(r2.status, 422);
+});
+
+test("download com matrícula ativa: PDF completo, como anexo", async () => {
+  await avisoKiwify(compra());
+  const cookie = await loginCompleto();
+  assert.equal((await subirPdf()).status, 200);
+  const r = await material(req("/api/portal/material?curso=novo-marco&id=apostila", { cookie }));
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("content-type"), "application/pdf");
+  assert.match(r.headers.get("content-disposition"), /attachment; filename="novo-marco-apostila.pdf"/);
+  assert.equal(r.headers.get("cache-control"), "private, no-store");
+  const bytes = Buffer.from(await r.arrayBuffer());
+  assert.ok(bytes.equals(PDF), "o arquivo devolvido é o mesmo que foi enviado");
+});
+
+test("download de curso não comprado: negado mesmo com o arquivo existente", async () => {
+  await avisoKiwify(compra());
+  const cookie = await loginCompleto();
+  await subirPdf("captacao", "captacao-apostila.pdf", PDF);
+  const r = await material(req("/api/portal/material?curso=captacao&id=apostila", { cookie }));
+  assert.equal(r.status, 403);
+});
+
+test("download de material inexistente no catálogo: 404", async () => {
+  await avisoKiwify(compra());
+  const cookie = await loginCompleto();
+  const r = await material(req("/api/portal/material?curso=novo-marco&id=../../segredo", { cookie }));
+  assert.equal(r.status, 404);
+});
+
+test("download com matrícula bloqueada por reembolso: negado", async () => {
+  await avisoKiwify(compra());
+  const cookie = await loginCompleto();
+  await subirPdf();
+  await avisoKiwify(compra({ order_status: "refunded", webhook_event_type: "order_refunded" }));
+  const r = await material(req("/api/portal/material?curso=novo-marco&id=apostila", { cookie }));
+  assert.equal(r.status, 403);
+});
+
+test("aluno sem compra não consegue entrar, mesmo com um código antigo", async () => {
+  const r = await entrar(req("/api/portal/entrar", { metodo: "POST", corpo: { ...OUTRO, codigo: "123456" } }));
+  assert.equal(r.status, 401);
+});
+
+test("cursos com e sem vídeo coexistem: planejamento aparece com vídeo, não com PDF obrigatório", async () => {
+  await avisoKiwify(compra({ order_id: "PED-PLAN", Product: { product_name: "Planejamento Estratégico 80h" }, Customer: { email: ALUNA.email, CPF: ALUNA.cpf, full_name: "Aluna" } }));
+  const cookie = await loginCompleto();
+  const corpo = await (await sessao(req("/api/portal/sessao", { cookie }))).json();
+  const plan = corpo.cursos.find((c) => c.id === "planejamento-estrategico");
+  assert.ok(plan, "planejamento deve aparecer");
+  assert.ok(plan.materiais.some((m) => m.tipo === "video"));
+  const sem = corpo.cursos.find((c) => c.id === "novo-marco");
+  assert.equal(sem, undefined, "curso não comprado não aparece");
+});
+
+test("a AVA aceita só a assinatura correta (teste direto no handler real)", async () => {
+  const handler = await carregarAva();
+  const r = await handler(new Request("https://ava.teste/api/matriculas", {
+    method: "POST",
+    headers: { "x-carimbo": String(Date.now()), "x-assinatura": "00".repeat(32) },
+    body: JSON.stringify({ alunoRef: "a".repeat(64), cursoId: "novo-marco", situacao: "ativa" }),
+  }));
+  assert.equal(r.status, 401);
+});

@@ -54,9 +54,39 @@ Fonte: https://docs.kiwify.com.br/api-reference/webhooks/receiving.md
 - **Ponta a ponta verificada:** portal e AVA assinam e conferem a mesma mensagem; envio correto gera matrícula; reenvio não altera nada; reembolso bloqueia; segredo errado é recusado com 401.
 - Variáveis novas: `AVA_URL` e `AVA_SEGREDO` no portal; `PORTAL_AVA_SEGREDO` no AVA.
 
+## Homologação (preview deploy, sem produção)
+
+- Testes: `npm test` roda 63 testes (funcionais, segurança e HTTP com os handlers reais, incluindo o AVA). O HTTP usa um Blobs em memória e não toca a Netlify de verdade.
+- O build verifica os segredos antes de publicar (`scripts/verificar-ambiente.mjs`). Sem qualquer um dos oito segredos obrigatórios, o build falha e lista os nomes (não os valores).
+- Cada aviso da Kiwify é registrado nos logs da Netlify sem e-mail, CPF, nome ou endereço (`kiwify-evento {...}`).
+
+### Upload dos PDFs (responsável)
+
+    curl -X PUT \
+      -H "Authorization: Bearer $PORTAL_ADMIN_SEGREDO" \
+      -H "Content-Type: application/pdf" \
+      --data-binary @apostila.pdf \
+      "https://<site>/api/portal/admin/material?curso=novo-marco&arquivo=novo-marco-apostila.pdf"
+
+- Limite de 5 MB por arquivo (a Netlify limita o corpo das funções síncronas a cerca de 6 MB). Apostilas maiores precisam de outro caminho, a definir.
+- O nome do arquivo precisa constar no `catalogo.json` do curso. Conteúdo que não começa com `%PDF-` é recusado.
+
+### Ponta a ponta verificada em testes
+
+- Compra → matrícula no portal → matrícula no AVA (`Cursando`).
+- Reembolso → bloqueio no portal e no AVA (`Bloqueada`).
+- Download: com matrícula, o PDF completo é entregue como anexo. Sem matrícula ou sem sessão, é negado. Material fora do catálogo, 404.
+- Código: resposta igual para quem comprou e para quem não comprou. Só quem comprou recebe e-mail. Código reutilizado ou depois de 5 erros não funciona.
+
+### Limitações conhecidas
+
+- **Logout:** a sessão é um cookie assinado. Limpar o cookie no navegador encerra o acesso, mas uma cópia do cookie vale até 8 horas. Revogação exige armazenar sessões no servidor.
+- **Limite de tentativas:** aproximado, sem transação.
+- **Testes não cobrem:** a entrega real de e-mail pelo Brevo, a Netlify de verdade e o formato real dos avisos da Kiwify (`Customer` e `Product`).
+
 ## Checklist de publicação (ainda não autorizada)
 
-- [x] Testes funcionais do portal (21) e de segurança (15): 36 passando
+- [x] Testes do portal: 63 passando (funcionais, segurança e HTTP com handlers reais)
 - [x] Testes do AVA: 14 preexistentes + 9 novos passando
 - [x] Integração portal → AVA verificada com envio real assinado (simulado em memória)
 - [ ] Brevo: remetente institucional verificado e `BREVO_API_KEY` configurada (confirmação sua)
@@ -64,7 +94,7 @@ Fonte: https://docs.kiwify.com.br/api-reference/webhooks/receiving.md
 - [ ] Campos `Customer` (e-mail, CPF) e `Product` confirmados nos avisos reais
 - [ ] Variáveis na Netlify: `PORTAL_SEGREDO`, `CERT_SALT`, `BREVO_API_KEY`, `PORTAL_REMETENTE`, `AVA_URL`, `AVA_SEGREDO` (portal) e `PORTAL_AVA_SEGREDO` (AVA)
 - [ ] Site do AVA publicado (outra Netlify) com o mesmo segredo
-- [ ] Upload dos PDFs na loja `materiais` (ainda não há ferramenta)
+- [x] Upload protegido dos PDFs (`PUT /api/portal/admin/material`), com validação e controle por matrícula
 - [ ] DNS e roteamento de `aluno.walkerconsultoria.com.br`
 - [ ] Página `/aluno` vista no navegador e no celular
 - [ ] Parecer jurídico sobre a política de privacidade e o texto do portal

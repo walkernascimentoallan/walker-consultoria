@@ -1,5 +1,5 @@
 [build]
-  command = "pip install -r requirements.txt && python3 build.py"
+  command = "node scripts/verificar-ambiente.mjs && pip install -r requirements.txt && python3 build.py"
   publish = "public"
 
 [build.environment]

@@ -3,5 +3,8 @@
   "private": true,
   "dependencies": {
     "@netlify/blobs": "^8.1.0"
+  },
+  "scripts": {
+    "test": "node --test tests/portal.test.mjs tests/portal-seguranca.test.mjs tests/http/fluxo.test.mjs"
   }
 }

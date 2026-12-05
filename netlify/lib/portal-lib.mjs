@@ -221,3 +221,24 @@ export function acessoAoMaterial(matriculas, cursoId, catalogo, materialId) {
 export async function registrarAcesso(s, alunoHash, cursoId, materialId, agora = new Date().toISOString()) {
   await s.setJSON(`acessos/${agora}-${randomUUID()}`, { aluno: alunoHash.slice(0, 16), curso: cursoId, material: materialId, em: agora });
 }
+
+// Upload de material (função síncrona da Netlify aceita corpo de até ~6 MB)
+export const MAX_PDF_BYTES = 5 * 1024 * 1024;
+
+export function validarUpload({ catalogo, cursoId, arquivo, bytes }) {
+  const erros = [];
+  if (!Object.hasOwn(catalogo.cursos, cursoId)) {
+    erros.push("curso desconhecido");
+  } else {
+    const previsto = catalogo.cursos[cursoId].materiais.some((m) => m.tipo === "pdf" && m.arquivo === arquivo);
+    if (!previsto) erros.push("arquivo não previsto no catálogo deste curso");
+  }
+  if (!bytes || bytes.byteLength === 0) {
+    erros.push("arquivo vazio");
+  } else if (bytes.byteLength > MAX_PDF_BYTES) {
+    erros.push("arquivo maior que 5 MB");
+  } else if (String.fromCharCode(...new Uint8Array(bytes.slice(0, 5))) !== "%PDF-") {
+    erros.push("o conteúdo não é um PDF");
+  }
+  return erros;
+}
