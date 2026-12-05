@@ -366,3 +366,24 @@ test("aprovação posterior do mesmo pedido não reativa matrícula bloqueada po
   const m = JSON.parse(conteudoBruto("portal", chaveMatricula(chaveAluno(ALUNA.email, ALUNA.cpf), "novo-marco")));
   assert.equal(m.situacao, "bloqueada_reembolso");
 });
+
+test("download bloqueado logo após chargeback, mesmo com sessão ainda válida", async () => {
+  await avisoKiwify(compra());
+  const cookie = await loginCompleto();
+  await subirPdf();
+  assert.equal((await material(req("/api/portal/material?curso=novo-marco&id=apostila", { cookie }))).status, 200);
+  await avisoKiwify(compra({ order_status: "chargedback", webhook_event_type: "chargeback" }));
+  const r = await material(req("/api/portal/material?curso=novo-marco&id=apostila", { cookie }));
+  assert.equal(r.status, 403, "o cookie continua assinado, mas o acesso depende da matrícula");
+  const s = await sessao(req("/api/portal/sessao", { cookie }));
+  const corpo = await s.json();
+  assert.equal(corpo.cursos.find((c) => c.id === "novo-marco").materiais.length, 0, "materiais somem da área do aluno");
+});
+
+test("o PDF não fica em nenhuma URL pública: o caminho do blob não é servido pelo site", async () => {
+  await subirPdf();
+  const { getStore } = await import("./fake-blobs.mjs");
+  assert.ok(getStore({ name: "materiais" })._mapa.has("novo-marco/novo-marco-apostila.pdf"));
+  const r = await material(req("/api/portal/material?curso=novo-marco&id=apostila"));
+  assert.equal(r.status, 401, "sem sessão, nada é entregue");
+});

@@ -1,0 +1,97 @@
+# Homologação do Portal do Aluno
+
+Status: **homologação**. Branches `portal-aluno` (portal) e `api-matriculas` (AVA). Sem merge na `main` e sem publicação em produção.
+
+## 1. Netlify (site do portal, preview)
+
+1. Em *Site configuration → Build & deploy → Continuous deployment*, confirme que o repositório `walkernascimentoallan/walker-consultoria` está conectado.
+2. Em *Branch deploys*, ative **Deploy previews** e **Branch deploys** para `portal-aluno`.
+3. Em *Environment variables*, cadastre para o contexto **Deploy preview** (e **Branch deploy**):
+
+| Variável | Valor |
+| --- | --- |
+| `KIWIFY_TOKEN` | token do webhook de homologação na Kiwify |
+| `CERT_SALT` | texto longo e aleatório (não reutilizar o de produção) |
+| `PORTAL_SEGREDO` | texto longo e aleatório |
+| `PORTAL_ADMIN_SEGREDO` | texto longo e aleatório, só para o upload |
+| `BREVO_API_KEY` | chave de API do Brevo (somente aqui) |
+| `PORTAL_REMETENTE` | e-mail institucional verificado no Brevo |
+| `AVA_URL` | URL do site do AVA (item 4) |
+| `AVA_SEGREDO` | o mesmo valor de `PORTAL_AVA_SEGREDO` no AVA |
+
+4. Sem essas variáveis, o build falha e lista os nomes que faltam. Isso é intencional.
+5. A URL do preview aparece no painel da Netlify, na aba *Deploys*, depois que o build termina. Copie-a e me envie. Não presuma o formato da URL.
+
+## 2. Brevo (e-mail)
+
+1. Crie a caixa institucional, por exemplo `contato@walkerconsultoria.com.br`, no provedor de e-mail do domínio.
+2. No Brevo, em *Senders, Domains & Dedicated IPs → Domains*, adicione `walkerconsultoria.com.br` e publique os registros DNS que o Brevo indicar (DKIM e, se pedido, DMARC) no provedor do domínio.
+3. Em *Senders*, adicione o endereço e confirme a verificação.
+4. Gere uma chave de API em *SMTP & API → API keys*. Cole-a só na variável `BREVO_API_KEY` da Netlify.
+5. Me informe o endereço exato verificado. Não envie a chave.
+
+## 3. Kiwify (eventos reais de homologação)
+
+**Preparação**
+1. Em *Webhooks*, crie um webhook com URL `https://<preview>/api/kiwify`. O token deve ser o mesmo de `KIWIFY_TOKEN`.
+2. Gatilhos: `compra_aprovada`, `compra_recusada`, `compra_reembolsada`, `chargeback`. Inclua os gatilhos de assinatura somente se houver assinatura de teste.
+3. Use um produto de teste ou o produto real em modo de teste, se a conta permitir.
+
+**Roteiro**
+
+| # | Evento | Como provocar | Resultado esperado no portal | O que me enviar |
+| --- | --- | --- | --- | --- |
+| 1 | Aprovação | compra de teste com pagamento aprovado | matrícula `ativa`; AVA `Cursando` | linha `kiwify-evento` do log |
+| 2 | Recusa | compra com cartão recusado | nenhuma matrícula; tentativa registrada | linha `kiwify-evento` |
+| 3 | Reembolso | reembolsar a compra do passo 1 | matrícula `bloqueada_reembolso`; AVA `Bloqueada`; download negado | linha `kiwify-evento` |
+| 4 | Chargeback | só se a conta de teste permitir contestação | matrícula `bloqueada_chargeback`; download negado | linha `kiwify-evento` |
+| 5 | Assinatura cancelada | só se houver assinatura de teste | registro do cancelamento; acesso à compra à vista inalterado | linha `kiwify-evento` |
+
+**Como ver os logs:** Netlify → *Logs → Functions* → `kiwify-webhook`. Procure as linhas que começam com `kiwify-evento`. Elas vêm sem e-mail, CPF, nome ou endereço.
+
+**Se o chargeback não puder ser simulado** em homologação, registre isso e valide esse caso com um aviso real de produção, depois da publicação.
+
+## 4. AVA (implantação independente)
+
+O AVA é um site separado, do repositório `walkernascimentoallan/sga-ava`, branch `api-matriculas`.
+
+1. Crie um novo site na Netlify a partir desse repositório e branch.
+2. Build: `netlify.toml` já define a verificação de `PORTAL_AVA_SEGREDO`, a pasta de funções e a sala (`publish = "sala"`).
+3. Variáveis: `PORTAL_AVA_SEGREDO` (mesmo valor de `AVA_SEGREDO` do portal). Sem ela, o build falha e a API recusa todas as chamadas.
+4. Armazenamento: o AVA usa Netlify Blobs, loja `ava-matriculas`. Não exige configuração extra.
+5. Endpoint: `POST <url-do-ava>/api/matriculas`. Aceita apenas requisições assinadas (HMAC-SHA256 de `carimbo.corpo`, com janela de 5 minutos).
+6. Depois, no portal, defina `AVA_URL` com essa URL.
+
+Testes em memória usaram o handler real do AVA. A integração entre dois sites publicados só fica comprovada depois do passo 6 e de um aviso de teste da Kiwify.
+
+## 5. Upload dos PDFs
+
+    curl -X PUT \
+      -H "Authorization: Bearer $PORTAL_ADMIN_SEGREDO" \
+      -H "Content-Type: application/pdf" \
+      --data-binary @apostila.pdf \
+      "https://<preview>/api/portal/admin/material?curso=novo-marco&arquivo=novo-marco-apostila.pdf"
+
+- Limite: 5 MB por arquivo. A Netlify limita o corpo das funções síncronas a cerca de 6 MB. Arquivos maiores precisam de outro caminho.
+- O nome deve constar no catálogo do curso (`netlify/portal/catalogo.json`). Conteúdo que não é PDF é recusado.
+- Não há URL pública. O PDF só sai pela função `portal-material`, com sessão e matrícula ativa.
+
+## 6. Revisão de segurança
+
+| Item | Situação |
+| --- | --- |
+| Assinatura do webhook | HMAC-SHA1 do corpo cru, comparação em tempo constante (documentado pela Kiwify) |
+| Assinatura entre portal e AVA | HMAC-SHA256 com carimbo e janela de 5 min; sem segredo, recusa tudo |
+| Duplicidade de eventos | Marcador por hash do corpo, gravado só depois de matrícula e AVA confirmados; reenvio é seguro |
+| Sessão | Cookie assinado, `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/portal`, 8 horas |
+| Sessão após reembolso/chargeback | O acesso a materiais é recalculado a cada download; a sessão sozinha não libera nada (testado) |
+| Dados pessoais | Armazenamento guarda hash; logs e históricos sem e-mail, CPF, nome ou endereço (testado) |
+| Código de acesso | Uso único, 10 minutos, 5 tentativas, resposta igual para quem comprou ou não |
+| Downloads | Sem URL pública; exige sessão, matrícula ativa e nome previsto no catálogo (testado) |
+| Segredos | Build bloqueia se faltar qualquer um dos obrigatórios |
+
+**Riscos residuais que precisam da sua decisão**
+- **Logout não revoga a sessão no servidor.** Um cookie copiado vale até 8 horas, mas não libera material fora da matrícula ativa. Para revogação imediata, é preciso guardar sessões no servidor.
+- **Envio de e-mail repetido.** O limite é por IP. Quem souber e-mail e CPF de um aluno pode pedir códigos de IPs diferentes e gerar e-mails para ele. A resposta não revela nada, mas o incômodo é possível.
+- **Tempo de resposta diferente.** Quem comprou recebe o e-mail e a resposta demora um pouco mais. O conteúdo da resposta é o mesmo.
+- **Algoritmo da Kiwify.** A assinatura é HMAC-SHA1, que é o que a Kiwify usa. Não há alternativa do nosso lado.
