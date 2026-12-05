@@ -82,13 +82,12 @@ function anotar(atual, campos, acao, agora) {
 // Regra pura: dado o estado atual e o evento, devolve o novo estado (ou o mesmo objeto se nada muda)
 export function proximoEstado(atual, { acao, pedido, nome, agora }) {
   const mesmoPedido = Boolean(atual) && atual.pedido === pedido;
-  const nomeFinal = nome || (atual && atual.nome) || "";
+  // O nome cadastral é da pessoa (pessoas/<RA>). Evento de compra nunca sobrescreve o nome já gravado.
+  const nomeFinal = (atual && atual.nome) || nome || "";
 
   if (SO_REGISTRA.has(acao)) return atual;
-  if (acao === "atualizar") {
-    if (!atual || !nome || atual.nome === nome) return atual;
-    return { ...atual, nome };
-  }
+  // Atualização de nome na Kiwify não altera o cadastro: a correção de nome é feita na Gestão (edição explícita)
+  if (acao === "atualizar") return atual;
   if (acao === "ativar") {
     // Mesmo pedido já bloqueado por reembolso ou chargeback continua bloqueado
     if (mesmoPedido && atual.situacao.startsWith("bloqueada")) return atual;
@@ -122,14 +121,15 @@ export function proximoEstado(atual, { acao, pedido, nome, agora }) {
 // O marcador do evento só é gravado depois da matrícula, então uma falha no meio
 // faz a Kiwify reenviar e o evento ser processado de novo.
 // sincronizar(evento): envia o estado ao AVA. Se falhar, o erro sobe e o marcador não é gravado.
-export async function processarCompra(s, { bruto, dados, curso, email, cpf, ra = null, sincronizar }) {
+export async function processarCompra(s, { bruto, dados, curso, email, cpf, ra = null, nomeCadastro = null, sincronizar }) {
   const idEvento = createHash("sha256").update(bruto).digest("hex");
   if (await s.get(`eventos/${idEvento}`, { type: "json" })) return { duplicado: true };
 
   const acao = classificarEvento(dados);
   const pedido = String(dados.order_id || "");
   const cliente = dados.Customer || dados.customer || {};
-  const nome = String(cliente.full_name || "").trim().slice(0, 120);
+  // Nome da matrícula: o cadastral da pessoa, quando existe; senão, o da compra (só para a primeira matrícula)
+  const nome = String(nomeCadastro || cliente.full_name || "").trim().slice(0, 120);
   const agora = new Date().toISOString();
   const chave = chaveMatricula(chaveAluno(email, cpf), curso.id);
 

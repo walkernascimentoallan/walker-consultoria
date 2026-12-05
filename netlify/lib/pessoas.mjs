@@ -78,3 +78,21 @@ export const historicoAtualizado = (atual, eventos) =>
 
 // Matrículas de curso de uma pessoa (pela referência ao RA).
 export const matriculasDaPessoa = (lista, ra) => lista.filter((m) => (m.pessoaId || m.ra) === ra);
+
+// Garante a pessoa (pessoas/<RA>) para uma compra aprovada. Se já existe, não altera nada:
+// nome, CPF e e-mail cadastrais não mudam por evento de compra.
+export async function garantirPessoa(sistema, { ra, nome, email, cpf, agora = new Date().toISOString() }) {
+  if (!RA_RE.test(String(ra || ""))) return false;
+  const chave = `pessoas/${ra}`;
+  if (await sistema.get(chave, { type: "json" })) return false;
+  await sistema.setJSON(chave, {
+    ra,
+    nome: String(nome || "").trim().slice(0, 160),
+    email: normEmail(email),
+    cpf: soDigitos(cpf),
+    criado_em: agora,
+    atualizado_em: agora,
+    origem: "compra",
+  });
+  return true;
+}

@@ -4,6 +4,8 @@ import { store, somaStats, chaveAluno, chaveCpf, cursoDoProduto, assinaturaKiwif
 import { armazenamento, classificarEvento, cursoDoProdutoPortal, processarCompra } from "../lib/portal-lib.mjs";
 import { enviarAva } from "../lib/ava-cliente.mjs";
 import { atribuirRa, buscarRaDaIdentidade, lojaIdentidades } from "../lib/ra.mjs";
+import { garantirPessoa } from "../lib/pessoas.mjs";
+import { getStore } from "@netlify/blobs";
 import { sanitizar } from "../lib/log-seguro.mjs";
 import CATALOGO_PORTAL from "../portal/catalogo.json" with { type: "json" };
 
@@ -34,8 +36,13 @@ export default async (req) => {
       const ra = aprovada
         ? await atribuirRa(lojaIdentidades(), { hash, email: normEmail(email), cpf: soDigitos(cpf), origem: "portal" })
         : await buscarRaDaIdentidade(lojaIdentidades(), hash);
+      // Pessoa de referência: criada só na primeira compra aprovada; depois, nunca alterada pela Kiwify
+      const sistema = getStore({ name: "sistema", consistency: "strong" });
+      if (ra && aprovada) await garantirPessoa(sistema, { ra, nome: cli.full_name, email, cpf });
+      const pessoa = ra ? await sistema.get(`pessoas/${ra}`, { type: "json" }) : null;
       await processarCompra(armazenamento(), {
         bruto: raw, dados: d, curso: cursoPortal, email: normEmail(email), cpf: soDigitos(cpf), ra,
+        nomeCadastro: pessoa ? pessoa.nome : null,
         sincronizar: enviarAva,
       });
     } catch (e) {

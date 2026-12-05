@@ -160,8 +160,8 @@ function pessoasDaGestao() {
 // Situação da pessoa a partir das matrículas de curso (status do aluno)
 function situacaoPessoa(matriculas) {
   if (matriculas.some(m => m.status === 'Ativo')) return { rotulo: 'Com matrícula ativa', detalhe: '' };
-  if (!matriculas.length) return { rotulo: 'Sem matrícula ativa', detalhe: 'nenhuma matrícula' };
-  if (matriculas.some(m => m.status === 'Trancado')) return { rotulo: 'Sem matrícula ativa', detalhe: 'trancada' };
+  if (!matriculas.length) return { rotulo: 'Sem matrícula ativa', detalhe: 'nenhuma matrícula cadastrada' };
+  if (matriculas.some(m => m.status === 'Trancado')) return { rotulo: 'Sem matrícula ativa', detalhe: 'matrícula trancada' };
   return { rotulo: 'Matrícula encerrada', detalhe: 'concluída ou desligada' };
 }
 // CPF mascarado vindo do servidor não é formatado (não é número completo)
@@ -798,7 +798,7 @@ function renderProntuario() {
       <table><tr><th>Data</th><th>Ocorrência</th></tr>
       ${lista.map(o => `<tr><td>${esc(o.data)}</td><td>${esc(o.texto)}</td></tr>`).join('') || '<tr><td colspan="2" class="muted">Nenhuma ocorrência.</td></tr>'}</table>`;
   } else {
-    corpo = `<table><tr><th>E-mail</th><td>${esc(a.email || '—')} ${a.email ? `<button class="ghost" data-ver-email="${esc(a.id)}">Ver completo</button>` : ''}</td></tr><tr><th>Período atual</th><td>${esc(a.periodo)}</td></tr><tr><th>Situação do aluno</th><td>${esc(a.status)}</td></tr></table>`;
+    corpo = `<table><tr><th>E-mail</th><td>${esc(a.email || '—')}</td></tr><tr><th>CPF</th><td>${esc(exibirCpf(a.cpf))}</td></tr><tr><th></th><td><button class="ghost" data-ver-email="${esc(a.id)}">Ver completo</button></td></tr><tr><th>Período atual</th><td>${esc(a.periodo)}</td></tr><tr><th>Situação do aluno</th><td>${esc(a.status)}</td></tr></table>`;
   }
   return `
     <div id="msg"></div>
@@ -970,7 +970,7 @@ document.addEventListener('click', async e => {
     try {
       const d = await pedir('GET', '/api/dados?col=alunos&completo=1');
       const reg = d.docs.find(x => x.id === verEmail.dataset.verEmail);
-      showMsg(reg && reg.data.email ? `E-mail completo: ${reg.data.email}` : 'Sem e-mail cadastrado.');
+      showMsg(reg ? `CPF ${formatarCpf(reg.data.cpf || '')} · E-mail ${reg.data.email || 'não cadastrado'}` : 'Aluno não encontrado.');
     } catch (err) {
       showMsg(err.code === 'permission-denied' ? 'Seu perfil não pode ver o e-mail completo.' : erroDeGravacao(err));
     }
