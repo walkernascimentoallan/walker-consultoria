@@ -378,9 +378,6 @@ collections:
     label: Legislação (portarias e decretos)
     file: content/legislacao.json
     fields:
-    - name: atualizado_em
-      label: 'Atualizado em (ex.: 27 de novembro de 2026)'
-      widget: string
     - name: normas
       label: Normas (em ordem de data)
       widget: list
