@@ -1,4 +1,5 @@
 // Emissão (POST /api/certificado) e consulta (GET /api/certificado?n=...&c=...)
+import { buscarRaDaIdentidade, lojaIdentidades } from "../lib/ra.mjs";
 import {
   store, somaStats, chaveAluno, chaveCpf, cpfValido, cpfMascara, cursoCfg, notaMinima, prefixo, codigoNovo, json, normEmail,
 } from "../lib/cert-lib.mjs";
@@ -69,8 +70,10 @@ export default async (req) => {
 
   const numero = `${prefixo()}-${ano}-${String(seq).padStart(4, "0")}`;
   const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  // RA fica guardado no certificado (uso interno). A consulta pública não o devolve.
+  const ra = await buscarRaDaIdentidade(lojaIdentidades(), chaveAluno(email, cpf));
   const cert = {
-    numero, codigo: codigoNovo(), nome, cpf: cpfMascara(cpf), curso: curso.titulo, curso_id: curso.id,
+    numero, codigo: codigoNovo(), nome, cpf: cpfMascara(cpf), ra: ra || null, curso: curso.titulo, curso_id: curso.id,
     carga: curso.carga, data: hoje, ementa: curso.ementa, conteudo: curso.conteudo,
     situacao: "valido", acertos, emitido_em: new Date().toISOString(),
   };

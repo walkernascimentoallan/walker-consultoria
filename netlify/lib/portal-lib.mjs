@@ -122,7 +122,7 @@ export function proximoEstado(atual, { acao, pedido, nome, agora }) {
 // O marcador do evento só é gravado depois da matrícula, então uma falha no meio
 // faz a Kiwify reenviar e o evento ser processado de novo.
 // sincronizar(evento): envia o estado ao AVA. Se falhar, o erro sobe e o marcador não é gravado.
-export async function processarCompra(s, { bruto, dados, curso, email, cpf, sincronizar }) {
+export async function processarCompra(s, { bruto, dados, curso, email, cpf, ra = null, sincronizar }) {
   const idEvento = createHash("sha256").update(bruto).digest("hex");
   if (await s.get(`eventos/${idEvento}`, { type: "json" })) return { duplicado: true };
 
@@ -143,6 +143,7 @@ export async function processarCompra(s, { bruto, dados, curso, email, cpf, sinc
       cursoId: curso.id,
       situacao: matricula.situacao,
       pedido: matricula.pedido || "",
+      ...(ra ? { ra } : {}),
     });
   }
 

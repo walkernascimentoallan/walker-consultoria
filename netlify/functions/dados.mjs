@@ -8,6 +8,8 @@ import { getStore } from "@netlify/blobs";
 import { CORS_SITE, EMAIL_RE, texto } from "../lib/seguranca.mjs";
 import { identificar, pode, permissaoDaOperacao } from "../lib/equipe.mjs";
 import { chaveDe, desempacotar } from "../lib/backup-lib.mjs";
+import { chaveAluno, cpfValido, soDigitos } from "../lib/cert-lib.mjs";
+import { atribuirRa, lojaIdentidades, raValido } from "../lib/ra.mjs";
 
 
 const SITUACOES = ["Cursando", "Aprovado", "Reprovado", "Progressão Parcial", "Concluído"];
@@ -125,6 +127,14 @@ async function aplicar(s, estado, { op, col, id, data }) {
     }
   } else if (col === "alunos") {
     validarAluno(novo, id, estado);
+    // RA: emitido só pelo servidor. Um RA válido nunca muda; o valor enviado pelo navegador é ignorado.
+    if (atual.ra && raValido(atual.ra)) {
+      novo.ra = atual.ra;
+    } else {
+      const email = novo.email ? String(novo.email).trim().toLowerCase() : null;
+      const hash = email && cpfValido(soDigitos(novo.cpf)) ? chaveAluno(email, novo.cpf) : null;
+      novo.ra = await atribuirRa(lojaIdentidades(), { hash, email, origem: "gestao", alunoId: id });
+    }
   } else if (col === "matriculas") {
     validarMatricula(novo, id, estado);
   }

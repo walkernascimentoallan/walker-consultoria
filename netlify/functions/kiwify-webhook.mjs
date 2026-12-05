@@ -3,6 +3,7 @@
 import { store, somaStats, chaveAluno, chaveCpf, cursoDoProduto, assinaturaKiwifyOk, json, cpfValido, normEmail, soDigitos } from "../lib/cert-lib.mjs";
 import { armazenamento, cursoDoProdutoPortal, processarCompra } from "../lib/portal-lib.mjs";
 import { enviarAva } from "../lib/ava-cliente.mjs";
+import { atribuirRa, lojaIdentidades } from "../lib/ra.mjs";
 import { sanitizar } from "../lib/log-seguro.mjs";
 import CATALOGO_PORTAL from "../portal/catalogo.json" with { type: "json" };
 
@@ -26,8 +27,12 @@ export default async (req) => {
   const cursoPortal = cursoDoProdutoPortal(CATALOGO_PORTAL, prod.product_name || prod.name);
   if (cursoPortal && email && cpfValido(soDigitos(cpf))) {
     try {
+      // RA da identidade: o mesmo RA da Gestão, se o aluno já existir lá; senão, um novo.
+      const ra = await atribuirRa(lojaIdentidades(), {
+        hash: chaveAluno(normEmail(email), soDigitos(cpf)), email: normEmail(email), origem: "portal",
+      });
       await processarCompra(armazenamento(), {
-        bruto: raw, dados: d, curso: cursoPortal, email: normEmail(email), cpf: soDigitos(cpf),
+        bruto: raw, dados: d, curso: cursoPortal, email: normEmail(email), cpf: soDigitos(cpf), ra,
         sincronizar: enviarAva,
       });
     } catch (e) {

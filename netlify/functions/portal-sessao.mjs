@@ -5,6 +5,8 @@ import {
 } from "../lib/portal-lib.mjs";
 import { origemValida } from "../lib/seguranca.mjs";
 import { json } from "../lib/portal-http.mjs";
+import { gestaoAtivaPorHash } from "../lib/acesso-identificador.mjs";
+import { buscarRaDaIdentidade, lojaIdentidades } from "../lib/ra.mjs";
 import CATALOGO from "../portal/catalogo.json" with { type: "json" };
 
 const LIMPAR = "portal_sessao=; Path=/api/portal; HttpOnly; Secure; SameSite=Strict; Max-Age=0";
@@ -24,7 +26,9 @@ export default async (req) => {
 
   const ids = Object.keys(CATALOGO.cursos);
   const matriculas = await matriculasDo(armazenamento(), sessao.alunoHash, ids);
-  if (!matriculas.length) return json({ ok: false, erro: "sem matrículas" }, 403);
+  const gestao = matriculas.length ? false : await gestaoAtivaPorHash(sessao.alunoHash);
+  if (!matriculas.length && !gestao) return json({ ok: false, erro: "sem matrículas" }, 403);
+  const ra = await buscarRaDaIdentidade(lojaIdentidades(), sessao.alunoHash);
 
   const nome = (matriculas.find((m) => m.nome) || {}).nome || "";
   const cursos = matriculas.map((m) => {
@@ -44,7 +48,7 @@ export default async (req) => {
     };
   });
 
-  return json({ ok: true, nome, cursos, ativas: ativas(matriculas).length });
+  return json({ ok: true, ra: ra || null, nome, cursos, ativas: ativas(matriculas).length });
 };
 
 export const config = { path: "/api/portal/sessao" };
