@@ -251,3 +251,30 @@ test("migração das pessoas: simulação não grava; aplicação cria a pessoa 
   assert.equal((await sistema().get("pessoas/00000123", { type: "json" })).email, BIA.email);
   assert.equal((await sistema().get("alunos/tstantigo", { type: "json" })).pessoaId, "00000123");
 });
+
+// ---------- tela da Gestão: matrícula sem código informado ----------
+
+test("cadastro sem código de matrícula: o servidor gera (1º curso = RA; demais = RA-2, RA-3)", async () => {
+  await curso("tstcursou"); await curso("tstcursov"); await curso("tstcursow");
+  for (const [id, c] of [["tstmatu1", "tstcursou"], ["tstmatv1", "tstcursov"], ["tstmatw1", "tstcursow"]]) {
+    const r = await operar({ op: "set", col: "alunos", id, data: { nome: ANA.nome, cursoId: c, periodo: 1, status: "Ativo", email: ANA.email, cpf: ANA.cpf } });
+    assert.equal(r.status, 200, await r.clone().text());
+  }
+  const ra0 = await raDeMatricula("tstmatu1");
+  const codigos = ["tstmatu1", "tstmatv1", "tstmatw1"].map(async (id) => (await sistema().get(`alunos/${id}`, { type: "json" })).matricula);
+  const [c1, c2, c3] = await Promise.all(codigos);
+  assert.equal(c1, ra0);
+  assert.equal(c2, `${ra0}-2`);
+  assert.equal(c3, `${ra0}-3`);
+  assert.equal(new Set([c1, c2, c3]).size, 3, "códigos distintos");
+});
+
+test("tela: a nova matrícula de uma pessoa já cadastrada nunca gera outro RA", async () => {
+  await curso("tstcursox"); await curso("tstcursoy");
+  await operar({ op: "set", col: "alunos", id: "tstmatx1", data: { nome: BIA.nome, cursoId: "tstcursox", periodo: 1, status: "Ativo", email: BIA.email, cpf: BIA.cpf } });
+  const raBia = await raDeMatricula("tstmatx1");
+  await operar({ op: "set", col: "alunos", id: "tstmaty1", data: { nome: BIA.nome, cursoId: "tstcursoy", periodo: 1, status: "Ativo", email: BIA.email, cpf: BIA.cpf } });
+  assert.equal(await raDeMatricula("tstmaty1"), raBia);
+  const { blobs } = await sistema().list({ prefix: "pessoas/" });
+  assert.equal(blobs.filter((b) => b.key.endsWith(raBia)).length, 1);
+});

@@ -58,12 +58,23 @@ function validarCurso(c) {
   c.disciplinas = c.disciplinas.map((d) => ({ id: texto(d.id, 40), nome: texto(d.nome, 160), ch: d.ch }));
 }
 
-function validarAluno(a, id, estado) {
+// Código de matrícula: se o cadastro não informa um, o servidor gera (1º curso = RA; demais = RA-2, RA-3...).
+function codigoMatriculaNova(ra, alunos) {
+  const usados = new Set(alunos.map((a) => a.matricula));
+  if (!usados.has(ra)) return ra;
+  for (let k = 2; ; k++) {
+    const c = `${ra}-${k}`;
+    if (!usados.has(c)) return c;
+  }
+}
+
+function validarAluno(a, id, estado, existia) {
   if (!ok(a.nome, 2, 160)) throw new Erro("Informe o nome do aluno (2 a 160 caracteres).");
-  if (!ok(a.matricula, 1, 40)) throw new Erro("Informe a matrícula do aluno.");
+  // Em cadastro novo, o código pode ser gerado depois que a pessoa é resolvida
+  if (existia && !ok(a.matricula, 1, 40)) throw new Erro("Informe a matrícula do aluno.");
   a.nome = texto(a.nome, 160);
-  a.matricula = texto(a.matricula, 40);
-  if (estado.alunos.some((x) => x.id !== id && x.matricula === a.matricula)) {
+  if (a.matricula) a.matricula = texto(String(a.matricula), 40);
+  if (a.matricula && estado.alunos.some((x) => x.id !== id && x.matricula === a.matricula)) {
     throw new Erro("Já existe um aluno com esta matrícula.", 409);
   }
   if (!estado.cursos.some((c) => c.id === a.cursoId)) throw new Erro("Escolha um curso válido para o aluno.");
@@ -131,8 +142,8 @@ async function aplicar(s, estado, { op, col, id, data }, quem = "") {
     }
   } else if (col === "alunos") {
     // Matrícula de curso. A pessoa é única (um RA); cada curso é uma matrícula própria.
-    validarAluno(novo, id, estado);
     const existia = estado.alunos.some((x) => x.id === id);
+    validarAluno(novo, id, estado, existia);
     const emailNovo = normEmail(novo.email), cpfNovo = soDigitos(novo.cpf);
     // E-mail e CPF não mudam por esta tela: mudança passa pelo procedimento de alteração cadastral
     if (existia && (atual.email || atual.cpf) && (normEmail(atual.email) !== emailNovo || soDigitos(atual.cpf) !== cpfNovo)) {
@@ -150,6 +161,10 @@ async function aplicar(s, estado, { op, col, id, data }, quem = "") {
     }
     if (estado.alunos.some((x) => x.id !== id && (x.pessoaId || x.ra) === pessoa.ra && x.cursoId === novo.cursoId)) {
       throw new Erro("Esta pessoa já tem matrícula neste curso.", 409);
+    }
+    if (!novo.matricula) novo.matricula = codigoMatriculaNova(pessoa.ra, estado.alunos);
+    if (estado.alunos.some((x) => x.id !== id && x.matricula === novo.matricula)) {
+      throw new Erro("Já existe um aluno com esta matrícula.", 409);
     }
     novo.pessoaId = pessoa.ra;
     novo.ra = pessoa.ra;

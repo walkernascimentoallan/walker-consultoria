@@ -143,10 +143,16 @@ function ouvir(col, next, error) {
 const somenteDigitos = v => String(v || '').replace(/\D/g, '');
 const formatarCpf = v => { const d = somenteDigitos(v).padEnd(11, '').slice(0, 11); return d.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1-$2'); };
 const cpfValido = v => { const d = somenteDigitos(v); return d.length === 11 && !/^(\d)\1{10}$/.test(d); };
-// Próximo RA: maior RA já emitido + 1 (RA de aluno excluído não é reaproveitado enquanto houver número maior)
-function proximoRa() {
-  const maior = Math.max(0, ...state.alunos.map(a => parseInt(a.ra || a.matricula, 10) || 0));
-  return String(maior + 1).padStart(8, '0');
+// Pessoa = um RA. Cada matrícula de curso aponta para ela; nome, e-mail e CPF são cópias da pessoa.
+const chavePessoa = a => a.pessoaId || a.ra || a.id;
+function pessoasDoCadastro() {
+  const mapa = new Map();
+  for (const a of state.alunos) {
+    const chave = chavePessoa(a);
+    if (!mapa.has(chave)) mapa.set(chave, { ra: a.ra || a.matricula, nome: a.nome, cpf: a.cpf, email: a.email, matriculas: [] });
+    mapa.get(chave).matriculas.push(a);
+  }
+  return [...mapa.values()];
 }
 const identidadeAluno = a => `RA ${a.ra || a.matricula} · ${a.nome} · CPF ${formatarCpf(a.cpf || '')}`;
 
@@ -230,9 +236,8 @@ const acoes = {
     await removeDoc('cursos', cid);
   },
   async addAluno(dados) {
-    // RA: sequencial pela ordem de matrícula, nunca alterado. Identidade = RA + nome + CPF.
-    const ra = proximoRa();
-    await saveDoc('alunos', uid(), { ...dados, ra, matricula: ra, cpf: somenteDigitos(dados.cpf), status: 'Ativo' });
+    // RA e código de matrícula são definidos pelo servidor. Mesma pessoa (CPF + e-mail) recebe o mesmo RA.
+    await saveDoc('alunos', uid(), { ...dados, cpf: somenteDigitos(dados.cpf), status: 'Ativo' });
   },
   async setSituacaoFinanceira(id, situacao) {
     await patchDoc('alunos', id, { situacaoFinanceira: situacao });
@@ -327,7 +332,8 @@ function renderPainel() {
   return `
     <div id="msg"></div>
     <div class="stats">
-      <div class="stat"><b>${state.alunos.length}</b><span>Alunos cadastrados</span></div>
+      <div class="stat"><b>${pessoasDoCadastro().length}</b><span>Pessoas (RA)</span></div>
+      <div class="stat"><b>${state.alunos.length}</b><span>Matrículas de curso</span></div>
       <div class="stat"><b>${ativos}</b><span>Alunos ativos</span></div>
       <div class="stat"><b>${state.cursos.length}</b><span>Cursos</span></div>
       <div class="stat"><b>${emProg.length}</b><span>Alunos com progressão parcial</span></div>
@@ -388,7 +394,7 @@ function renderAlunos() {
     const p = progressaoDoAluno(a.id);
     return `<tr data-busca="${esc((a.nome + ' ' + a.matricula).toLowerCase())}" data-curso="${esc(a.cursoId)}">
       <td>${esc(a.nome)}</td>
-      <td>${esc(a.ra || a.matricula)}<br><small class="muted">CPF ${esc(formatarCpf(a.cpf || ''))}</small></td>
+      <td>RA ${esc(a.ra || a.matricula)}<br><small class="muted">Matrícula ${esc(a.matricula)} · CPF ${esc(formatarCpf(a.cpf || ''))}</small></td>
       <td>${esc(c ? c.nome : '—')}</td>
       <td>${esc(a.periodo)}</td>
       <td><select data-status-aluno="${a.id}">
@@ -403,11 +409,11 @@ function renderAlunos() {
   return `
     <div id="msg"></div>
     <div class="card">
-      <h2>Novo aluno</h2>
+      <h2>Nova matrícula</h2>
       <form class="row" id="fAluno">
         <label>Nome<input name="nome" required></label>
         <label>CPF<input name="cpf" required inputmode="numeric" placeholder="000.000.000-00" maxlength="14"></label>
-        <p class="muted" style="margin:0 0 8px">O RA é gerado automaticamente na ordem de matrícula e não pode ser alterado.</p>
+        <p class="muted" style="margin:0 0 8px">Pessoa já cadastrada (mesmo CPF) recebe o mesmo RA. O RA não pode ser alterado.</p>
         <label>E-mail<input name="email" type="email"></label>
         <label>Curso<select name="cursoId" required>${opts}</select></label>
         <label>Período<input name="periodo" type="number" min="1" value="1"></label>
@@ -416,13 +422,25 @@ function renderAlunos() {
       ${state.cursos.length ? '' : '<p class="muted">Cadastre um curso antes de incluir alunos.</p>'}
     </div>
     <div class="card">
+      <h2>Pessoas</h2>
+      <p class="muted">Um RA por pessoa, independentemente do número de cursos.</p>
+      <table>
+        <tr><th>RA</th><th>Nome</th><th>CPF</th><th>E-mail</th><th>Matrículas</th><th>Cursos</th></tr>
+        ${pessoasDoCadastro().map(p => `<tr>
+          <td>${esc(p.ra)}</td><td>${esc(p.nome)}</td><td>${esc(formatarCpf(p.cpf || ''))}</td><td>${esc(p.email || '—')}</td>
+          <td>${p.matriculas.length}</td>
+          <td>${esc(p.matriculas.map(m => { const c = cursoById(m.cursoId); return c ? c.nome : '—'; }).join(', '))}</td>
+        </tr>`).join('') || '<tr><td colspan="6" class="muted">Nenhuma pessoa cadastrada.</td></tr>'}
+      </table>
+    </div>
+    <div class="card">
       <div class="toolbar">
-        <h2 style="margin:0">Alunos</h2>
+        <h2 style="margin:0">Matrículas de curso</h2>
         <label>Filtrar por curso<select id="filtroCurso"><option value="">Todos os cursos</option>${opts}</select></label>
         <input id="busca" placeholder="Buscar por nome ou matrícula" style="min-width:260px">
       </div>
       <table>
-        <tr><th>Nome</th><th>Matrícula</th><th>Curso</th><th>Período</th><th>Situação</th><th></th></tr>
+        <tr><th>Nome</th><th>RA e matrícula</th><th>Curso</th><th>Período</th><th>Situação</th><th></th></tr>
         ${rows || '<tr><td colspan="6" class="muted">Nenhum aluno cadastrado.</td></tr>'}
       </table>
     </div>`;
@@ -968,7 +986,11 @@ document.addEventListener('submit', e => {
   }
   if (f.id === 'fAluno') {
     if (!cpfValido(data.cpf)) { showMsg('CPF inválido.'); return; }
-    if (state.alunos.some(a => somenteDigitos(a.cpf) === somenteDigitos(data.cpf))) { showMsg('Este CPF já está cadastrado. Um aluno tem um único RA.'); return; }
+    const pessoa = state.alunos.find(a => somenteDigitos(a.cpf) === somenteDigitos(data.cpf));
+    if (pessoa && state.alunos.some(a => chavePessoa(a) === chavePessoa(pessoa) && a.cursoId === data.cursoId)) {
+      showMsg('Esta pessoa já tem matrícula neste curso.'); return;
+    }
+    if (pessoa) showMsg(`Esta pessoa já tem RA ${pessoa.ra || pessoa.matricula}. A nova matrícula ficará vinculada a ele.`);
     gravar(() => acoes.addAluno({
       nome: data.nome.trim(), cpf: somenteDigitos(data.cpf),
       email: (data.email || '').trim(), cursoId: data.cursoId,
