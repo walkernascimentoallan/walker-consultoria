@@ -24,12 +24,6 @@
       ]
     },
     {
-      "nome": "Cursos",
-      "pagina": "cursos.html",
-      "mostrar": true,
-      "subitens": []
-    },
-    {
       "nome": "Recursos",
       "pagina": "radar.html",
       "mostrar": true,
