@@ -151,7 +151,8 @@ test("aluno criado na Gestão recebe RA do servidor e ignora o RA enviado pelo n
   const gravado = await sistema().get("alunos/alunoa1", { type: "json" });
   assert.match(gravado.ra, /^\d{8}$/);
   assert.notEqual(gravado.ra, "99999999");
-  assert.equal(gravado.matricula, "M1", "matrícula informada continua como estava");
+  // Código de matrícula é gerado pelo servidor (1º curso = RA); o código enviado pelo navegador é ignorado
+  assert.equal(gravado.matricula, gravado.ra, "código de matrícula gerado pelo servidor");
 });
 
 test("atualização do aluno não troca o RA, mesmo que o navegador envie outro", async () => {

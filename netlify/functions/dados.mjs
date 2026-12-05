@@ -143,6 +143,8 @@ async function aplicar(s, estado, { op, col, id, data }, quem = "") {
   } else if (col === "alunos") {
     // Matrícula de curso. A pessoa é única (um RA); cada curso é uma matrícula própria.
     const existia = estado.alunos.some((x) => x.id === id);
+    // Código de matrícula é do servidor: em cadastro novo é sempre gerado; em alteração, mantém o atual
+    novo.matricula = existia ? atual.matricula : undefined;
     validarAluno(novo, id, estado, existia);
     const emailNovo = normEmail(novo.email), cpfNovo = soDigitos(novo.cpf);
     // E-mail e CPF não mudam por esta tela: mudança passa pelo procedimento de alteração cadastral
