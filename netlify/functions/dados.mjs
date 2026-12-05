@@ -10,6 +10,7 @@ import { identificar, pode, permissaoDaOperacao } from "../lib/equipe.mjs";
 import { chaveDe, desempacotar } from "../lib/backup-lib.mjs";
 import { chaveAluno, cpfValido, soDigitos } from "../lib/cert-lib.mjs";
 import { atribuirRa, lojaIdentidades, raValido } from "../lib/ra.mjs";
+import { recalcularAluno, removerAluno } from "../lib/vinculo-academico.mjs";
 
 
 const SITUACOES = ["Cursando", "Aprovado", "Reprovado", "Progressão Parcial", "Concluído"];
@@ -110,6 +111,8 @@ async function aplicar(s, estado, { op, col, id, data }) {
       for (const m of estado.matriculas.filter((x) => x.alunoId === id)) await s.delete(`matriculas/${m.id}`);
     }
     await s.delete(`${col}/${id}`);
+    if (col === "alunos") await removerAluno(s, id);
+    if (col === "matriculas") await recalcularAluno(s, atual.alunoId);
     return;
   }
 
@@ -132,14 +135,21 @@ async function aplicar(s, estado, { op, col, id, data }) {
       novo.ra = atual.ra;
     } else {
       const email = novo.email ? String(novo.email).trim().toLowerCase() : null;
-      const hash = email && cpfValido(soDigitos(novo.cpf)) ? chaveAluno(email, novo.cpf) : null;
-      novo.ra = await atribuirRa(lojaIdentidades(), { hash, email, origem: "gestao", alunoId: id });
+      const cpf = soDigitos(novo.cpf);
+      const hash = email && cpfValido(cpf) ? chaveAluno(email, cpf) : null;
+      novo.ra = await atribuirRa(lojaIdentidades(), { hash, email, cpf: hash ? cpf : null, origem: "gestao", alunoId: id });
     }
   } else if (col === "matriculas") {
     validarMatricula(novo, id, estado);
+    // A matrícula carrega o RA do aluno: um aluno pode ter várias matrículas, todas sob o mesmo RA
+    novo.ra = (estado.alunos.find((x) => x.id === novo.alunoId) || {}).ra || null;
   }
 
   await s.setJSON(`${col}/${id}`, novo);
+  // Índice de acesso à graduação: recalculado a cada alteração que pode mudar o vínculo
+  if (col === "alunos") await recalcularAluno(s, id);
+  else if (col === "matriculas") await recalcularAluno(s, novo.alunoId);
+  else if (col === "cursos") for (const a of estado.alunos.filter((x) => x.cursoId === id)) await recalcularAluno(s, a.id);
 }
 
 // Trilha de auditoria: quem (conta individual), o quê, em qual registro e quando

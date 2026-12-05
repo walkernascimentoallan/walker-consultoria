@@ -133,9 +133,12 @@ export async function processarCompra(s, { bruto, dados, curso, email, cpf, ra =
   const agora = new Date().toISOString();
   const chave = chaveMatricula(chaveAluno(email, cpf), curso.id);
 
-  const { dados: matricula, mudou } = await atualizarMatricula(s, chave, (atual) =>
-    proximoEstado(atual, { acao, pedido, nome, agora })
-  );
+  // A matrícula guarda o RA da identidade (um RA por aluno, várias matrículas sob ele)
+  const { dados: matricula, mudou } = await atualizarMatricula(s, chave, (atual) => {
+    const novo = proximoEstado(atual, { acao, pedido, nome, agora });
+    if (!ra || novo === atual || novo.ra === ra) return novo;
+    return { ...novo, ra };
+  });
 
   if (sincronizar && matricula) {
     await sincronizar({

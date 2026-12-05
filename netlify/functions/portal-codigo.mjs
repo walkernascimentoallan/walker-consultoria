@@ -10,7 +10,8 @@ import {
 } from "../lib/portal-lib.mjs";
 import { json } from "../lib/portal-http.mjs";
 import { enviarCodigo } from "../lib/portal-email.mjs";
-import { gestaoAtivaPorHash, resolverIdentificador } from "../lib/acesso-identificador.mjs";
+import { lojaSistema, resolverIdentificador } from "../lib/acesso-identificador.mjs";
+import { temVinculoGraduacao } from "../lib/vinculo-academico.mjs";
 import { lojaIdentidades } from "../lib/ra.mjs";
 import CATALOGO from "../portal/catalogo.json" with { type: "json" };
 
@@ -55,7 +56,8 @@ export default async (req) => {
   if (!(await podeEnviarCodigo(s, identidade.hash))) return json({ ok: true, mensagem: MENSAGEM });
 
   const liberadas = ativas(await matriculasDo(s, identidade.hash, Object.keys(CATALOGO.cursos)));
-  const acesso = liberadas.length > 0 || (await gestaoAtivaPorHash(identidade.hash));
+  // Curso livre comprado, ou vínculo de graduação ativo (cadastro Ativo + matrícula em curso de graduação)
+  const acesso = liberadas.length > 0 || (await temVinculoGraduacao(lojaSistema(), identidade.hash));
   if (acesso) {
     const codigo = await emitirCodigo(s, identidade.hash, segredo);
     try {

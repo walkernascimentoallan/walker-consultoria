@@ -3,7 +3,9 @@
 import { getStore } from "@netlify/blobs";
 import { identificar, pode } from "../lib/equipe.mjs";
 import { lojaIdentidades } from "../lib/ra.mjs";
-import { migrarRas } from "../lib/migracao-ra.mjs";
+import { migrarRas, preencherRaNasMatriculas } from "../lib/migracao-ra.mjs";
+import { reconstruirIndice, marcarIndicePronto } from "../lib/vinculo-academico.mjs";
+import { armazenamento } from "../lib/portal-lib.mjs";
 
 const json = (status, corpo) =>
   new Response(JSON.stringify(corpo), {
@@ -29,12 +31,18 @@ export default async (req, context) => {
 
   const { relatorio, gravar } = await migrarRas({ identidades: lojaIdentidades(), alunos, aplicar });
 
+  let matriculasAplicadas = null;
   if (aplicar) {
     for (const { alunoId, ra } of gravar) {
       const atual = alunos.find((a) => a.id === alunoId);
       const { id: _id, ...registro } = atual;
       await sistema.setJSON(`alunos/${alunoId}`, { ...registro, ra });
     }
+    // Matrículas recebem o RA depois que os alunos já têm o seu
+    matriculasAplicadas = await preencherRaNasMatriculas({ identidades: lojaIdentidades(), sistema, portal: armazenamento(), aplicar: true });
+    // Índice de acesso à graduação, reconstruído a partir dos cadastros. Só então ele passa a ser usado.
+    const indice = await reconstruirIndice(sistema);
+    await marcarIndicePronto(sistema);
     const agora = new Date().toISOString();
     await sistema.setJSON(`log/${agora}-migrar-ra`, {
       quem: identidade.quem,
@@ -44,11 +52,18 @@ export default async (req, context) => {
       emitidos: relatorio.emitidos,
       vinculados: relatorio.vinculados,
       conflitos: relatorio.conflitos.length,
+      matriculasGestaoPreenchidas: matriculasAplicadas.gestao.preenchidas,
+      matriculasPortalPreenchidas: matriculasAplicadas.portal.preenchidas,
+      indiceAlunos: indice.alunos,
       em: agora,
     });
   }
 
-  return json(200, { ok: true, aplicado: aplicar, relatorio });
+  // Na simulação, a contagem de matrículas sem RA vem do mesmo cálculo, sem gravar
+  const matriculas = aplicar ? matriculasAplicadas : await preencherRaNasMatriculas({
+    identidades: lojaIdentidades(), sistema, portal: armazenamento(), aplicar: false,
+  });
+  return json(200, { ok: true, aplicado: aplicar, relatorio, matriculas });
 };
 
 export const config = { path: "/api/admin/migrar-ra" };

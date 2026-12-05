@@ -7,8 +7,10 @@ import {
   armazenamento, ativas, conferirCodigo, criarSessao, HORAS_SESSAO, matriculasDo,
 } from "../lib/portal-lib.mjs";
 import { json } from "../lib/portal-http.mjs";
-import { gestaoAtivaPorHash, resolverIdentificador } from "../lib/acesso-identificador.mjs";
+import { lojaSistema, resolverIdentificador } from "../lib/acesso-identificador.mjs";
 import { atribuirRa, lojaIdentidades } from "../lib/ra.mjs";
+import { temVinculoGraduacao } from "../lib/vinculo-academico.mjs";
+import { registrarUsoLegado } from "../lib/relatorio-identidade.mjs";
 import CATALOGO from "../portal/catalogo.json" with { type: "json" };
 
 const FALHA = "Código incorreto, expirado ou esgotado. Solicite um novo código.";
@@ -58,13 +60,15 @@ export default async (req) => {
   if (!conferido.ok) return json({ ok: false, erro: FALHA }, 401);
 
   const liberadas = ativas(await matriculasDo(s, identidade.hash, Object.keys(CATALOGO.cursos)));
-  if (!liberadas.length && !(await gestaoAtivaPorHash(identidade.hash))) {
+  if (!liberadas.length && !(await temVinculoGraduacao(lojaSistema(), identidade.hash))) {
     return json({ ok: false, erro: "Não encontramos um acesso ativo para estes dados." }, 403);
   }
 
   // Conta anterior ao login por RA: ao entrar com sucesso, recebe RA e passa a aceitar RA e e-mail.
   if (legado) {
-    await atribuirRa(identidades, { hash: identidade.hash, email: identidade.email, origem: "portal" });
+    await atribuirRa(identidades, { hash: identidade.hash, email: identidade.email, cpf: soDigitos(corpo.cpf), origem: "portal" });
+    // Registra o uso do acesso anterior (sem dados pessoais): alimenta o relatório de dependência
+    await registrarUsoLegado(identidades, identidade.hash);
   }
 
   const token = await criarSessao(s, identidade.hash, segredo);

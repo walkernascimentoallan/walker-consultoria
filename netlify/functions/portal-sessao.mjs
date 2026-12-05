@@ -5,8 +5,9 @@ import {
 } from "../lib/portal-lib.mjs";
 import { origemValida } from "../lib/seguranca.mjs";
 import { json } from "../lib/portal-http.mjs";
-import { gestaoAtivaPorHash } from "../lib/acesso-identificador.mjs";
-import { buscarRaDaIdentidade, lojaIdentidades } from "../lib/ra.mjs";
+import { lojaSistema } from "../lib/acesso-identificador.mjs";
+import { buscarRaDaIdentidade, identidadeMovida, lojaIdentidades } from "../lib/ra.mjs";
+import { temVinculoGraduacao } from "../lib/vinculo-academico.mjs";
 import CATALOGO from "../portal/catalogo.json" with { type: "json" };
 
 const LIMPAR = "portal_sessao=; Path=/api/portal; HttpOnly; Secure; SameSite=Strict; Max-Age=0";
@@ -23,11 +24,14 @@ export default async (req) => {
 
   const sessao = await validarSessao(armazenamento(), cookieDaRequisicao(req), segredo);
   if (!sessao) return json({ ok: false, erro: "sessão inexistente ou expirada" }, 401);
+  // Identidade substituída por alteração cadastral: a sessão antiga deixa de valer
+  if (await identidadeMovida(lojaIdentidades(), sessao.alunoHash)) return json({ ok: false, erro: "sessão inexistente ou expirada" }, 401);
 
   const ids = Object.keys(CATALOGO.cursos);
   const matriculas = await matriculasDo(armazenamento(), sessao.alunoHash, ids);
-  const gestao = matriculas.length ? false : await gestaoAtivaPorHash(sessao.alunoHash);
-  if (!matriculas.length && !gestao) return json({ ok: false, erro: "sem matrículas" }, 403);
+  // Cursos livres vêm só da compra; graduação vem só do vínculo acadêmico (não do cadastro "Ativo" sozinho)
+  const graduacao = await temVinculoGraduacao(lojaSistema(), sessao.alunoHash);
+  if (!matriculas.length && !graduacao) return json({ ok: false, erro: "sem matrículas" }, 403);
   const ra = await buscarRaDaIdentidade(lojaIdentidades(), sessao.alunoHash);
 
   const nome = (matriculas.find((m) => m.nome) || {}).nome || "";
@@ -48,7 +52,14 @@ export default async (req) => {
     };
   });
 
-  return json({ ok: true, ra: ra || null, nome, cursos, ativas: ativas(matriculas).length });
+  return json({
+    ok: true,
+    ra: ra || null,
+    nome,
+    cursos,
+    ativas: ativas(matriculas).length,
+    acessos: { cursosLivres: ativas(matriculas).map((m) => m.cursoId), graduacao },
+  });
 };
 
 export const config = { path: "/api/portal/sessao" };

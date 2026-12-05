@@ -4,6 +4,7 @@ import {
   matriculasDo, registrarAcesso, validarSessao,
 } from "../lib/portal-lib.mjs";
 import { json } from "../lib/portal-http.mjs";
+import { identidadeMovida, lojaIdentidades } from "../lib/ra.mjs";
 import CATALOGO from "../portal/catalogo.json" with { type: "json" };
 
 const CABECALHOS_ERRO = { "x-robots-tag": "noindex" };
@@ -13,6 +14,7 @@ export default async (req) => {
 
   const segredo = process.env.PORTAL_SEGREDO || "";
   const sessao = await validarSessao(armazenamento(), cookieDaRequisicao(req), segredo);
+  if (sessao && await identidadeMovida(lojaIdentidades(), sessao.alunoHash)) return json({ ok: false, erro: "sessão inexistente ou expirada" }, 401);
   if (!sessao) return json({ ok: false, erro: "sessão inexistente ou expirada" }, 401, CABECALHOS_ERRO);
 
   const url = new URL(req.url);

@@ -9,6 +9,8 @@
 //   ra/<RA>             {hash, email, origem, alunoId, criado_em}
 //   id/<hash>           {ra, email}              RA de uma identidade
 //   email/<hmac email>  {hash} | {ambiguo:true}  índice para login por e-mail
+//   cpf/<hmac cpf>      {hash} | {ambiguo:true}  índice de CPF: detecta duplicidade (nunca usado para login)
+//   movida/<hash>       {para, em}               identidade substituída por alteração cadastral (sessões antigas deixam de valer)
 import { createHmac } from "node:crypto";
 import { getStore } from "@netlify/blobs";
 
@@ -21,6 +23,8 @@ export const lojaIdentidades = () => getStore({ name: "identidades", consistency
 
 const chaveEmail = (email) =>
   createHmac("sha256", process.env.PORTAL_SEGREDO || "").update(`email|${email}`).digest("hex");
+const chaveCpf = (cpf) =>
+  createHmac("sha256", process.env.PORTAL_SEGREDO || "").update(`cpf|${String(cpf).replace(/\D/g, "")}`).digest("hex");
 
 export async function buscarRa(s, ra) {
   return (await s.get(`ra/${ra}`, { type: "json" })) || null;
@@ -62,8 +66,8 @@ async function emitirNovo(s, vinculo) {
   throw new Error("conflito ao emitir RA");
 }
 
-async function indexarEmail(s, email, hash) {
-  const chave = `email/${chaveEmail(email)}`;
+// Índice genérico (e-mail ou CPF): um valor = uma identidade. Dois valores iguais marcam "ambiguo".
+async function indexar(s, chave, hash) {
   const registro = await s.get(chave, { type: "json" });
   if (!registro) {
     const r = await s.setJSON(chave, { hash }, { onlyIfNew: true });
@@ -71,16 +75,40 @@ async function indexarEmail(s, email, hash) {
   }
   const atual = await s.get(chave, { type: "json" });
   if (atual && atual.hash === hash) return;
-  // Mesmo e-mail em duas identidades: login por e-mail fica desativado para ele. O RA continua valendo.
   await s.setJSON(chave, { ambiguo: true });
+}
+
+async function desindexar(s, chave, hash) {
+  const atual = await s.get(chave, { type: "json" });
+  if (atual && atual.hash === hash) await s.delete(chave);
+}
+
+export const buscarIndiceEmail = (s, email) => s.get(`email/${chaveEmail(email)}`, { type: "json" });
+export const indexarEmailIdentidade = (s, email, hash) => indexar(s, `email/${chaveEmail(email)}`, hash);
+export const removerIndiceEmail = (s, email, hash) => desindexar(s, `email/${chaveEmail(email)}`, hash);
+export const indexarCpfIdentidade = (s, cpf, hash) => indexar(s, `cpf/${chaveCpf(cpf)}`, hash);
+export const removerIndiceCpf = (s, cpf, hash) => desindexar(s, `cpf/${chaveCpf(cpf)}`, hash);
+
+// { hash } | { ambiguo: true } | null. Usado para detectar duplicidade e bloquear alteração cadastral.
+export async function buscarIdentidadePorCpf(s, cpf) {
+  return (await s.get(`cpf/${chaveCpf(cpf)}`, { type: "json" })) || null;
+}
+
+// Identidade substituída por alteração cadastral: devolve o hash novo, ou null.
+export async function identidadeMovida(s, hash) {
+  const registro = await s.get(`movida/${hash}`, { type: "json" });
+  return registro ? registro.para : null;
 }
 
 // Devolve o RA da identidade; se não existir, emite um novo. Idempotente.
 // hash e email são opcionais: aluno sem e-mail e CPF também recebe RA.
-export async function atribuirRa(s, { hash = null, email = null, origem, alunoId = null }) {
+export async function atribuirRa(s, { hash = null, email = null, cpf = null, origem, alunoId = null }) {
   if (hash) {
     const existente = await buscarRaDaIdentidade(s, hash);
-    if (existente) return existente;
+    if (existente) {
+      if (cpf) await indexarCpfIdentidade(s, cpf, hash);
+      return existente;
+    }
   }
   const ra = await emitirNovo(s, {
     hash, email, origem, alunoId, criado_em: new Date().toISOString(),
@@ -92,14 +120,15 @@ export async function atribuirRa(s, { hash = null, email = null, origem, alunoId
       await s.delete(`ra/${ra}`);
       return buscarRaDaIdentidade(s, hash);
     }
-    if (email) await indexarEmail(s, email, hash);
+    if (email) await indexarEmailIdentidade(s, email, hash);
+    if (cpf) await indexarCpfIdentidade(s, cpf, hash);
   }
   return ra;
 }
 
 // Vincula um RA que já existe (migração). Não emite número novo.
 // Devolve { ok: true, criado } ou { ok: false, motivo } sem gravar nada em caso de conflito.
-export async function vincularRaExistente(s, { ra, hash = null, email = null, origem, alunoId = null }) {
+export async function vincularRaExistente(s, { ra, hash = null, email = null, cpf = null, origem, alunoId = null }) {
   if (!raValido(ra)) return { ok: false, motivo: "formato" };
   const ocupado = await buscarRa(s, ra);
   if (ocupado && (ocupado.hash ?? null) !== hash) return { ok: false, motivo: "ra-em-uso" };
@@ -119,7 +148,8 @@ export async function vincularRaExistente(s, { ra, hash = null, email = null, or
       const atual = await buscarRaDaIdentidade(s, hash);
       if (atual !== ra) return { ok: false, motivo: "identidade-com-outro-ra" };
     }
-    if (email) await indexarEmail(s, email, hash);
+    if (email) await indexarEmailIdentidade(s, email, hash);
+    if (cpf) await indexarCpfIdentidade(s, cpf, hash);
   }
   // A sequência nunca volta a números já usados por RAs importados.
   const n = Number(ra);

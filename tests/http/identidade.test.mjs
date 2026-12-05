@@ -285,15 +285,31 @@ test("conta anterior ao RA (e-mail + CPF) entra e recebe RA na primeira vez", as
   assert.equal((await entrarCom({ identificador: ra1 }, ultimoCodigo())).status, 200);
 });
 
-test("aluno da Gestão com status Ativo entra sem compra; aluno Trancado não recebe código", async () => {
-  await cursoBase();
-  await alunoGestao("alunoativo", ANA);
-  await alunoGestao("alunotranc", BIA, { status: "Trancado" });
+test("aluno da Gestão só entra com vínculo de graduação: Ativo, curso de graduação e matrícula em curso", async () => {
+  await operar(admin(), { op: "set", col: "cursos", id: "cursograd", data: {
+    nome: "Graduação Teste", nivel: "Graduação", disciplinas: [{ id: "dgrad", nome: "Disciplina", ch: 10 }],
+  } });
+  await operar(admin(), { op: "set", col: "alunos", id: "alunograd", data: {
+    nome: ANA.nome, matricula: "G-1", cursoId: "cursograd", periodo: 1, status: "Ativo", email: ANA.email, cpf: ANA.cpf,
+  } });
+  // Cadastro Ativo sem matrícula: não recebe código
   await pedirCodigo({ identificador: ANA.email });
-  assert.equal(mensagens.length, 1, "aluno ativo recebe código");
+  assert.equal(mensagens.length, 0, "Ativo sem matrícula não recebe código");
+  // Com matrícula em curso: recebe e entra (libera o intervalo entre pedidos, como no teste de conta anterior)
+  await portal().delete("codigos-pedidos/" + chaveAluno(ANA.email, ANA.cpf));
+  await operar(admin(), { op: "set", col: "matriculas", id: "matgrad", data: {
+    alunoId: "alunograd", disciplinaId: "dgrad", periodoLetivo: "2026.1", situacao: "Cursando",
+  } });
+  await pedirCodigo({ identificador: ANA.email });
+  assert.equal(mensagens.length, 1, "Ativo com matrícula Cursando recebe código");
   assert.equal((await entrarCom({ identificador: ANA.email }, ultimoCodigo())).status, 200);
-  await pedirCodigo({ identificador: BIA.email });
-  assert.equal(mensagens.length, 1, "trancado não recebe código");
+
+  // Trancado não recebe código, mesmo com matrícula
+  await operar(admin(), { op: "update", col: "alunos", id: "alunograd", data: { status: "Trancado" } });
+  await portal().delete("codigos-pedidos/" + chaveAluno(ANA.email, ANA.cpf));
+  const antes = mensagens.length;
+  await pedirCodigo({ identificador: ANA.email });
+  assert.equal(mensagens.length, antes, "trancado não recebe código");
 });
 
 // ---------- isolamento ----------
