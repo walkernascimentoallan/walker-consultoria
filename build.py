@@ -338,8 +338,6 @@ def main():
 <section class="band"><div class="wrap who"><img src="{e(ini["quem_foto"])}" alt="Prof. Walker Nascimento" width="320" height="320" loading="lazy"><div><h2>{e(ini["quem_titulo"])}</h2><div class="soft" style="margin-top:14px">{paras(ini["quem_texto"])}</div>
 <div class="btns"><a class="btn gold" href="/sobre.html">Conhecer a trajetória</a><a class="btn line" href="/sobre.html#livros">Ver os livros</a></div></div></div></section>
 {agenda}
-<section class="band"><div class="wrap"><div class="sec-head"><div><h2>{e(ini["cursos_titulo"])}</h2><p class="soft">{e(ini["cursos_texto"])}</p></div><a class="more-link" href="/cursos.html">Ver todos os cursos</a></div>{cursos_cards}</div></section>
-<section class="band"><div class="wrap"><div class="sec-head"><div><h2>{e(ini["academia_titulo"])}</h2><p class="soft">{e(ini["academia_texto"])}</p></div></div>{badges}</div></section>
 {cta_band(ini["chamada_final"])}'''
     page('index.html', 'Walker Consultoria Educacional | Novo marco regulatório do ensino superior',
          'Consultoria do Prof. Walker Nascimento para faculdades, centros universitários e universidades se adequarem ao novo marco regulatório (Decreto nº 12.456/2025).',

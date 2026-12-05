@@ -13,27 +13,6 @@
           "onde": "Artigo em coautoria sobre a Lei nº 15.100/2025.",
           "coautores": "Com Profa. Ana Lucia Mendes Molina Lima, Prof. Dr. Airton Rodrigues e Prof. Dr. Antônio Roberto Chiachiri",
           "link": "/artigos/celular-na-escola.pdf"
-        },
-        {
-          "ano": "2024",
-          "titulo": "Captação de recursos alternativos para instituições do terceiro setor: o caso da universidade",
-          "onde": "Revista Duc in Altum, v. 22.",
-          "coautores": "",
-          "link": "/artigos/captacao-de-recursos-ies.pdf"
-        },
-        {
-          "ano": "2024",
-          "titulo": "Dos meios às mediações, das mediações aos meios: o uso das tecnologias para a transformação das mediações",
-          "onde": "Revista Duc in Altum, v. 22.",
-          "coautores": "Com Prof. Rafael Sad Assis Corrêa",
-          "link": "/artigos/dos-meios-as-mediacoes.pdf"
-        },
-        {
-          "ano": "2021",
-          "titulo": "O uso da comunicação como força motriz para o desenvolvimento: clínica médica",
-          "onde": "Anuário Unesco/Metodista de Comunicação Regional, ano 25, n. 25, p. 23-34.",
-          "coautores": "Com Profa. Dra. Camila Escudero",
-          "link": "/artigos/comunicacao-forca-motriz-clinica-medica.pdf"
         }
       ]
     },
@@ -46,20 +25,6 @@
           "onde": "35º Encontro Anual da Compós, GT Comunicação e Cultura, Universidade Federal do Rio Grande do Norte (UFRN), Natal (RN). Anais do 35º Encontro Anual da Compós. Recorte da tese de doutorado “Entre Algoritmos e Ancestralidade” (UMESP).",
           "coautores": "Com Prof. Dr. Dimas A. Künsch",
           "link": "/artigos/escuta-ancestral-compos-2026.pdf"
-        },
-        {
-          "ano": "2023",
-          "titulo": "Captação de recursos alternativos para instituições do terceiro setor: o caso da universidade",
-          "onde": "Congresso da Universidade Metodista de São Paulo (Umesp), São Bernardo do Campo (SP).",
-          "coautores": "",
-          "link": ""
-        },
-        {
-          "ano": "2023",
-          "titulo": "Dos meios às mediações e das mediações aos meios",
-          "onde": "Congresso da Universidade Metodista de São Paulo (Umesp), São Bernardo do Campo (SP).",
-          "coautores": "",
-          "link": ""
         }
       ]
     },
@@ -72,46 +37,6 @@
           "onde": "Revista Exame, seção Carreira. Entrevista como diretor acadêmico do Grupo MoveEdu.",
           "coautores": "",
           "link": "https://exame.com/carreira/estudar-menos-aprender-mais-os-habitos-que-podem-turbinar-sua-nota-no-enem/"
-        }
-      ]
-    },
-    {
-      "titulo": "Capítulos de livros",
-      "itens": [
-        {
-          "ano": "2011",
-          "titulo": "Análise de viabilidade de um projeto",
-          "onde": "Anhanguera Publicações, Valinhos (SP), p. 27-34.",
-          "coautores": "",
-          "link": ""
-        },
-        {
-          "ano": "2011",
-          "titulo": "Ciclo de vida e organização do projeto no processo de planejamento: conceitos",
-          "onde": "Anhanguera Publicações, Valinhos (SP), 2ª ed., p. 11-18.",
-          "coautores": "",
-          "link": ""
-        },
-        {
-          "ano": "2011",
-          "titulo": "Estruturação e etapas de um projeto",
-          "onde": "Anhanguera Publicações, Valinhos (SP), 2ª ed.",
-          "coautores": "",
-          "link": ""
-        },
-        {
-          "ano": "2011",
-          "titulo": "Gerenciamento de risco",
-          "onde": "Anhanguera Publicações, Valinhos (SP), p. 35-44.",
-          "coautores": "",
-          "link": ""
-        },
-        {
-          "ano": "2011",
-          "titulo": "Projetos e gerenciamento de projetos: conceitos",
-          "onde": "Anhanguera Publicações, Valinhos (SP), 2ª ed.",
-          "coautores": "",
-          "link": ""
         }
       ]
     },
@@ -129,67 +54,6 @@
           "ano": "2024",
           "titulo": "Inovação tecnológica em enfermagem: um resgate da essência do cuidado",
           "onde": "Congresso.",
-          "coautores": "",
-          "link": ""
-        },
-        {
-          "ano": "2023",
-          "titulo": "Educação e novas tecnologias",
-          "onde": "Simpósio.",
-          "coautores": "Com Prof. Cristiano A. Bredda",
-          "link": ""
-        },
-        {
-          "ano": "2023",
-          "titulo": "Interculturalidade na implementação de uma cidade digital",
-          "onde": "Congresso.",
-          "coautores": "Com Profa. Dra. Camila Escudero",
-          "link": "/artigos/interculturalidade-cidade-digital.pdf"
-        },
-        {
-          "ano": "2022",
-          "titulo": "Captação de recursos alternativos para instituições do terceiro setor: o caso da universidade",
-          "onde": "Conferência.",
-          "coautores": "",
-          "link": ""
-        },
-        {
-          "ano": "2016",
-          "titulo": "As escolas clássicas da administração até a era do conhecimento",
-          "onde": "Conferência.",
-          "coautores": "Com Prof. R. Morandi",
-          "link": ""
-        },
-        {
-          "ano": "2015",
-          "titulo": "Captação de recursos financeiros em organizações sem fins lucrativos: a utilização de gestão para doadores",
-          "onde": "Seminário.",
-          "coautores": "",
-          "link": ""
-        },
-        {
-          "ano": "2011",
-          "titulo": "Fundraising: modelo de captação de recursos para instituições sem fins lucrativos",
-          "onde": "Conferência.",
-          "coautores": "",
-          "link": ""
-        }
-      ]
-    },
-    {
-      "titulo": "Material didático e outros textos",
-      "itens": [
-        {
-          "ano": "2013",
-          "titulo": "Manual do Estágio Supervisionado I e II",
-          "onde": "Curso de Administração, Faculdade Anhanguera. Modelo adotado para as atividades de estágio do 5º e 6º semestres.",
-          "coautores": "",
-          "link": ""
-        },
-        {
-          "ano": "2012",
-          "titulo": "Regressão linear simples: Vale do Jequitinhonha",
-          "onde": "Artigo publicado no portal Artigonal.",
           "coautores": "",
           "link": ""
         }
