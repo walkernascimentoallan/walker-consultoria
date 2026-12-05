@@ -43,6 +43,32 @@ Fonte: https://docs.kiwify.com.br/api-reference/webhooks/receiving.md
 - Status do pedido: `order_status` com `paid`, `refunded`, `chargedback`, `refused`, `waiting_payment`.
 - **Não confirmado pela documentação pública:** os nomes `Customer` (e-mail e CPF) e `Product` (`product_name`, `product_id`) usados no código. Confirme com um aviso real de homologação.
 
+## Integração com o AVA (branch `api-matriculas` em `sga-ava`)
+
+- O portal chama `POST /api/matriculas` no AVA a cada mudança de matrícula, com a variável `AVA_URL` (endereço do site do AVA) e o segredo compartilhado `AVA_SEGREDO`.
+- O AVA confere `x-assinatura` (HMAC-SHA256 de `carimbo.corpo`, `carimbo` em milissegundos, janela de 5 minutos) com `PORTAL_AVA_SEGREDO`. O segredo do AVA e o do portal têm que ser o mesmo valor; a variável muda de nome em cada lado.
+- O AVA guarda uma matrícula por aluno e curso, com a chave do aluno em hash. Reenvio do mesmo estado não grava nada.
+- Cursos sem vídeo: 4 módulos, sem videoaulas. Curso de planejamento: 4 módulos, 1 videoaula por módulo.
+- **Premissa assumida:** você não respondeu a pergunta sobre a estrutura dos cursos sem vídeo. Usei 4 módulos, como o curso de planejamento. Se preferir 1 módulo, é uma troca em `CURSOS_AVA`.
+- Se o AVA falhar, o webhook devolve 500, o marcador do evento não é gravado e a Kiwify reenvia.
+- **Ponta a ponta verificada:** portal e AVA assinam e conferem a mesma mensagem; envio correto gera matrícula; reenvio não altera nada; reembolso bloqueia; segredo errado é recusado com 401.
+- Variáveis novas: `AVA_URL` e `AVA_SEGREDO` no portal; `PORTAL_AVA_SEGREDO` no AVA.
+
+## Checklist de publicação (ainda não autorizada)
+
+- [x] Testes funcionais do portal (21) e de segurança (15): 36 passando
+- [x] Testes do AVA: 14 preexistentes + 9 novos passando
+- [x] Integração portal → AVA verificada com envio real assinado (simulado em memória)
+- [ ] Brevo: remetente institucional verificado e `BREVO_API_KEY` configurada (confirmação sua)
+- [ ] Kiwify: notificações reais de homologação (compra, reembolso, chargeback, recusa) registradas e comparadas com o código
+- [ ] Campos `Customer` (e-mail, CPF) e `Product` confirmados nos avisos reais
+- [ ] Variáveis na Netlify: `PORTAL_SEGREDO`, `CERT_SALT`, `BREVO_API_KEY`, `PORTAL_REMETENTE`, `AVA_URL`, `AVA_SEGREDO` (portal) e `PORTAL_AVA_SEGREDO` (AVA)
+- [ ] Site do AVA publicado (outra Netlify) com o mesmo segredo
+- [ ] Upload dos PDFs na loja `materiais` (ainda não há ferramenta)
+- [ ] DNS e roteamento de `aluno.walkerconsultoria.com.br`
+- [ ] Página `/aluno` vista no navegador e no celular
+- [ ] Parecer jurídico sobre a política de privacidade e o texto do portal
+
 ## Regras de bloqueio (decisões a confirmar)
 
 - **Compra aprovada:** ativa a matrícula. Se o mesmo pedido já foi reembolsado ou teve chargeback, continua bloqueado.

@@ -2,6 +2,7 @@
 // e mantém a lista de alunos que podem emitir certificado.
 import { store, somaStats, chaveAluno, chaveCpf, cursoDoProduto, assinaturaKiwifyOk, json, cpfValido, normEmail, soDigitos } from "../lib/cert-lib.mjs";
 import { armazenamento, cursoDoProdutoPortal, processarCompra } from "../lib/portal-lib.mjs";
+import { enviarAva } from "../lib/ava-cliente.mjs";
 import CATALOGO_PORTAL from "../portal/catalogo.json" with { type: "json" };
 
 export default async (req) => {
@@ -24,6 +25,7 @@ export default async (req) => {
     try {
       await processarCompra(armazenamento(), {
         bruto: raw, dados: d, curso: cursoPortal, email: normEmail(email), cpf: soDigitos(cpf),
+        sincronizar: enviarAva,
       });
     } catch (e) {
       console.error("portal: falha ao processar compra", e.message);

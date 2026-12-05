@@ -2,6 +2,7 @@
 // O armazenamento é simulado em memória com a mesma interface do Netlify Blobs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { chaveAluno, cpfValido } from "../netlify/lib/cert-lib.mjs";
 import {
   acessoAoMaterial, assinarSessao, classificarEvento, conferirCodigo, cursoDoProdutoPortal,
@@ -255,4 +256,40 @@ test("produto da Kiwify é associado ao curso do portal", () => {
 
 test("regra pura: atualização de nome não cria matrícula", () => {
   assert.equal(proximoEstado(null, { acao: "atualizar", pedido: "X", nome: "Ana", agora: "t" }), null);
+});
+
+test("AVA recebe o estado da matrícula, só com hash do aluno", async () => {
+  const s = new Armazenamento();
+  const enviados = [];
+  const sincronizar = async (ev) => { enviados.push(ev); return { ok: true }; };
+  const d = aviso("paid");
+  await processarCompra(s, { bruto: JSON.stringify(d), dados: d, curso: NOVO_MARCO, email: EMAIL, cpf: CPF, sincronizar });
+  assert.equal(enviados.length, 1);
+  assert.equal(enviados[0].situacao, "ativa");
+  assert.equal(enviados[0].alunoRef, chaveAluno(EMAIL, CPF));
+  const texto = JSON.stringify(enviados[0]);
+  assert.equal(texto.includes(EMAIL), false);
+  assert.equal(texto.includes(CPF.replace(/\D/g, "")), false);
+});
+
+test("falha no AVA: a compra não é marcada como processada e o reenvio completa a sincronização", async () => {
+  const s = new Armazenamento();
+  let falhar = true;
+  const chamadas = [];
+  const sincronizar = async (ev) => {
+    chamadas.push(ev);
+    if (falhar) throw new Error("AVA indisponível");
+  };
+  const d = aviso("paid");
+  const bruto = JSON.stringify(d);
+  await assert.rejects(() => processarCompra(s, { bruto, dados: d, curso: NOVO_MARCO, email: EMAIL, cpf: CPF, sincronizar }), /AVA indisponível/);
+  assert.equal(await s.get(`eventos/${createHash("sha256").update(bruto).digest("hex")}`), null, "marcador não pode existir");
+
+  falhar = false;
+  const r = await processarCompra(s, { bruto, dados: d, curso: NOVO_MARCO, email: EMAIL, cpf: CPF, sincronizar });
+  assert.equal(r.duplicado, false, "reenvio não pode ser tratado como duplicado");
+  assert.equal(chamadas.length, 2);
+  assert.equal(chamadas[1].situacao, "ativa");
+  const depois = await processarCompra(s, { bruto, dados: d, curso: NOVO_MARCO, email: EMAIL, cpf: CPF, sincronizar });
+  assert.equal(depois.duplicado, true);
 });
