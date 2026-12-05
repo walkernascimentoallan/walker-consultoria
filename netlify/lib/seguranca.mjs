@@ -41,7 +41,7 @@ export async function limitarChave(nome, chave, max, janelaSeg) {
   const k = `${nome}/${chave}/${bucket}`;
   const atual = (await s.get(k, { type: "json" })) || { n: 0 };
   if (atual.n >= max) return false;
-  await s.setJSON(k, { n: atual.n + 1 });
+  await s.setJSON(k, { n: atual.n + 1, t: Date.now() });
   return true;
 }
 

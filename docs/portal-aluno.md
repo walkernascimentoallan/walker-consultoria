@@ -13,11 +13,13 @@ Estado: **protótipo em homologação local.** Não publicado. Branch: `portal-a
 | `netlify/functions/kiwify-webhook.mjs` | Webhook existente, agora também atualiza a matrícula do portal |
 | `netlify/functions/portal-codigo.mjs` | `POST /api/portal/codigo`: envia o código se houver compra ativa |
 | `netlify/functions/portal-entrar.mjs` | `POST /api/portal/entrar`: confere o código e abre a sessão |
-| `netlify/functions/portal-sessao.mjs` | `GET /api/portal/sessao` lista os cursos; `DELETE` encerra a sessão |
+| `netlify/functions/portal-sessao.mjs` | `GET /api/portal/sessao` lista os cursos; `DELETE` encerra a sessão (revoga no servidor) |
+| `netlify/functions/portal-limpeza.mjs` | Agendamento diário: remove sessões expiradas ou revogadas há mais de 24 h, pedidos de código e contadores de limite antigos |
 | `netlify/functions/portal-material.mjs` | `GET /api/portal/material?curso=&id=`: entrega o PDF só com matrícula ativa |
 | `static/aluno/index.html` | Página de login e painel do aluno |
-| `tests/portal.test.mjs` | 21 testes funcionais dos cenários da lista de aceitação |
+| `tests/portal.test.mjs` | 28 testes funcionais, incluindo sessão revogável e intervalo de código |
 | `tests/portal-seguranca.test.mjs` | 13 testes de segurança (assinatura, sessão, downloads, códigos, dados pessoais) |
+| `tests/http/fluxo.test.mjs` | 44 testes HTTP com os handlers reais: webhook, login, logout, limites, downloads, limpeza |
 
 ## Fluxo
 
@@ -27,10 +29,13 @@ Estado: **protótipo em homologação local.** Não publicado. Branch: `portal-a
 4. O aluno informa e-mail e CPF. Se houver matrícula ativa, recebe um código de 6 dígitos por e-mail. Vale por 10 minutos, aceita 5 tentativas e só pode ser usado uma vez.
 5. Com o código certo, o servidor grava um cookie `portal_sessao` assinado, `HttpOnly`, `Secure`, `SameSite=Strict`, válido por 8 horas e restrito a `/api/portal`.
 6. Cada download confere a sessão, a matrícula ativa no curso e se o material existe no catálogo.
+7. Uma vez por dia, a limpeza remove registros de sessão e pedidos de código que já não servem. Eventos, acessos e histórico ficam; a limpeza deixa um resumo com contagens, sem dados pessoais, em `auditoria/limpeza/`.
+
+**Retenção:** sessões expiradas ou revogadas somem 24 h depois do prazo, e a revogação continua valendo porque sessão sem registro é recusada. Histórico de eventos e acessos não tem prazo de remoção; é a trilha de auditoria.
 
 ## Testes
 
-    node --test tests/portal.test.mjs tests/portal-seguranca.test.mjs
+    node --test tests/portal.test.mjs tests/portal-seguranca.test.mjs tests/http/fluxo.test.mjs
 
 (Este Node não aceita a pasta como argumento: liste os arquivos.)
 

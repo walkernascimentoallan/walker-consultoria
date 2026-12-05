@@ -6,7 +6,8 @@ import { createHmac, createHash } from "node:crypto";
 import { AMBIENTE, mensagens, carregarAva } from "./ambiente.mjs";
 import { limparLojas, conteudoBruto } from "./fake-blobs.mjs";
 // Imports dinâmicos: precisam vir depois do hook de Blobs (ver ambiente.mjs)
-const { armazenamento, criarSessao, chaveMatricula } = await import("../../netlify/lib/portal-lib.mjs");
+const { armazenamento, criarSessao, chaveMatricula, limparRegistros, validarSessao, CARENCIA_LIMPEZA_MS } = await import("../../netlify/lib/portal-lib.mjs");
+const { getStore } = await import("@netlify/blobs");
 const { chaveAluno } = await import("../../netlify/lib/cert-lib.mjs");
 
 const { default: webhook } = await import("../../netlify/functions/kiwify-webhook.mjs");
@@ -454,4 +455,88 @@ test("origem de prévia de branch do próprio site é aceita; de outro site netl
   assert.equal(deBranch.status, 200, "prévia de branch do site");
   const deOutro = await codigo(req("/api/portal/codigo", { metodo: "POST", corpo: ALUNA, origem: "https://outro--sitealheio.netlify.app" }));
   assert.equal(deOutro.status, 403, "site Netlify de outra pessoa");
+});
+
+// ---------- limpeza de registros ----------
+
+const DIA = CARENCIA_LIMPEZA_MS;
+const chavesDe = (loja, prefixo) => [...loja._mapa.keys()].filter((k) => k.startsWith(prefixo));
+
+test("limpeza: sessões vigentes e revogadas na carência ficam; depois da carência, saem", async () => {
+  await avisoKiwify(compra());
+  const s = armazenamento();
+  const hash = chaveAluno(ALUNA.email, ALUNA.cpf);
+  const vigente = await criarSessao(s, hash, AMBIENTE.PORTAL_SEGREDO);
+  const antiga = await criarSessao(s, hash, AMBIENTE.PORTAL_SEGREDO, Date.now() - 20 * 3600 * 1000);
+  const deslogada = await loginCompleto();
+  await sessao(req("/api/portal/sessao", { metodo: "DELETE", origem: "https://walkerconsultoria.com.br", cookie: deslogada }));
+  assert.equal(chavesDe(s, "sessoes/").length, 3);
+
+  // Logo após o logout: a sessão revogada ainda está na carência
+  const cedo = await limparRegistros(s, Date.now(), getStore({ name: "limites" }));
+  assert.equal(cedo.sessoes_removidas, 0, "nada sai durante a carência");
+  assert.equal(chavesDe(s, "sessoes/").length, 3, "os três registros continuam");
+  assert.ok(await validarSessao(s, vigente, AMBIENTE.PORTAL_SEGREDO), "a vigente segue válida");
+
+  // Dois dias depois: sessões antigas e revogadas saem; a vigente só sai se já expirou (8 h)
+  const depois = await limparRegistros(s, Date.now() + 2 * DIA, getStore({ name: "limites" }));
+  assert.equal(depois.sessoes_removidas, 3, "as três saíram: expiradas ou revogadas há mais de 24 h");
+  assert.equal(await validarSessao(s, vigente, AMBIENTE.PORTAL_SEGREDO), null);
+  assert.equal(await validarSessao(s, antiga, AMBIENTE.PORTAL_SEGREDO), null);
+});
+
+test("limpeza: sessão vigente continua válida após a limpeza", async () => {
+  await avisoKiwify(compra());
+  const cookie = await loginCompleto();
+  await limparRegistros(armazenamento(), Date.now(), getStore({ name: "limites" }));
+  assert.equal((await sessao(req("/api/portal/sessao", { cookie }))).status, 200);
+});
+
+test("limpeza: cookie de sessão revogada continua recusado depois que o registro some", async () => {
+  await avisoKiwify(compra());
+  const cookie = await loginCompleto();
+  await sessao(req("/api/portal/sessao", { metodo: "DELETE", origem: "https://walkerconsultoria.com.br", cookie }));
+  await limparRegistros(armazenamento(), Date.now() + 2 * DIA, getStore({ name: "limites" }));
+  assert.equal((await sessao(req("/api/portal/sessao", { cookie }))).status, 401);
+});
+
+test("limpeza: eventos, acessos e histórico de auditoria não são removidos", async () => {
+  await avisoKiwify(compra());
+  const cookie = await loginCompleto();
+  await material(req("/api/portal/material?curso=novo-marco&id=apostila", { cookie }));
+  const s = armazenamento();
+  const antes = { eventos: chavesDe(s, "eventos/").length, historico: chavesDe(s, "historico-eventos/").length, matriculas: chavesDe(s, "matriculas/").length };
+  const acessosAntes = chavesDe(s, "acessos/").length;
+  assert.ok(antes.eventos >= 1 && antes.historico >= 1 && antes.matriculas >= 1);
+  await limparRegistros(s, Date.now() + 30 * DIA, getStore({ name: "limites" }));
+  assert.equal(chavesDe(s, "eventos/").length, antes.eventos);
+  assert.equal(chavesDe(s, "historico-eventos/").length, antes.historico);
+  assert.equal(chavesDe(s, "matriculas/").length, antes.matriculas);
+  assert.equal(chavesDe(s, "acessos/").length, acessosAntes);
+});
+
+test("limpeza: deixa um resumo de auditoria sem dados pessoais e é idempotente", async () => {
+  await avisoKiwify(compra());
+  await loginCompleto();
+  const s = armazenamento();
+  const agora = Date.now() + 2 * DIA;
+  const primeira = await limparRegistros(s, agora, getStore({ name: "limites" }));
+  const segunda = await limparRegistros(s, agora + 1000, getStore({ name: "limites" }));
+  assert.equal(segunda.sessoes_removidas, 0);
+  assert.equal(segunda.limites_removidos >= 0, true);
+  assert.equal(primeira.sessoes_removidas, 1);
+  const resumos = chavesDe(s, "auditoria/limpeza/");
+  assert.equal(resumos.length, 2, "um resumo por execução");
+  const texto = conteudoBruto("portal", resumos[0]).toString();
+  assert.equal(texto.includes(ALUNA.email), false);
+  assert.equal(texto.includes(ALUNA.cpf), false);
+});
+
+test("limpeza: contadores de limite antigos saem; os recentes ficam", async () => {
+  const limites = getStore({ name: "limites" });
+  await limites.setJSON("portal-entrar/10.0.0.9/1", { n: 1, t: Date.now() });
+  await limites.setJSON("portal-entrar/10.0.0.8/1", { n: 1, t: Date.now() - 3 * DIA });
+  await limparRegistros(armazenamento(), Date.now(), limites);
+  assert.ok(await limites.get("portal-entrar/10.0.0.9/1", { type: "json" }), "recente fica");
+  assert.equal(await limites.get("portal-entrar/10.0.0.8/1", { type: "json" }), null, "antigo sai");
 });

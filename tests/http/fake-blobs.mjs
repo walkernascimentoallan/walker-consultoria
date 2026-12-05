@@ -42,6 +42,12 @@ export function getStore({ name }) {
       return { modified: true };
     },
     async delete(chave) { mapa.delete(chave); },
+    async list({ prefix = "", paginate = false } = {}) {
+      const blobs = [...mapa.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key }));
+      const pagina = { blobs, directories: [] };
+      if (!paginate) return pagina;
+      return (async function* () { yield pagina; })();
+    },
     _mapa: mapa,
   };
 }

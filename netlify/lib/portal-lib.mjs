@@ -245,6 +245,57 @@ export async function validarSessao(s, cookie, segredo, agora = Date.now()) {
   return { alunoHash: reg.alunoHash };
 }
 
+// Limpeza: remove registros que já não servem para nada. Um registro de sessão some sem
+// efeito de acesso, porque sessão sem registro já é recusada. A carência de 24 h mantém
+// os registros recentes para diagnóstico. Eventos, acessos e histórico não são tocados:
+// são a trilha de auditoria. Só fica um resumo com contagens, sem dados pessoais.
+export const CARENCIA_LIMPEZA_MS = 24 * 3600 * 1000;
+
+async function* chavesComPrefixo(s, prefixo) {
+  const paginas = await s.list({ prefix: prefixo, paginate: true });
+  for await (const pagina of paginas) {
+    for (const b of pagina.blobs || []) yield b.key;
+  }
+}
+
+export async function limparRegistros(s, agora = Date.now(), limites = null) {
+  const corte = agora - CARENCIA_LIMPEZA_MS;
+  const contagem = { sessoes_removidas: 0, codigos_pedidos_removidos: 0, limites_removidos: 0 };
+
+  for await (const chave of chavesComPrefixo(s, "sessoes/")) {
+    const reg = await s.get(chave, { type: "json" });
+    const expirou = !reg || reg.exp < corte;
+    const revogadaAntiga = reg && reg.revogada && Date.parse(reg.revogada_em || "") < corte;
+    if (expirou || revogadaAntiga) {
+      await s.delete(chave);
+      contagem.sessoes_removidas += 1;
+    }
+  }
+
+  for await (const chave of chavesComPrefixo(s, "codigos-pedidos/")) {
+    const reg = await s.get(chave, { type: "json" });
+    if (!reg || reg.em < corte) {
+      await s.delete(chave);
+      contagem.codigos_pedidos_removidos += 1;
+    }
+  }
+
+  if (limites) {
+    for await (const chave of chavesComPrefixo(limites, "")) {
+      const reg = await limites.get(chave, { type: "json" });
+      if (!reg || !reg.t || reg.t < corte) {
+        await limites.delete(chave);
+        contagem.limites_removidos += 1;
+      }
+    }
+  }
+
+  await s.setJSON(`auditoria/limpeza/${new Date(agora).toISOString()}`, {
+    em: new Date(agora).toISOString(), ...contagem,
+  }, { onlyIfNew: true });
+  return contagem;
+}
+
 // Revoga a sessão no servidor. Vale para cookies já copiados, inclusive antes de expirar.
 export async function revogarSessao(s, cookie, segredo, agora = Date.now()) {
   const t = conferirAssinatura(cookie, segredo);

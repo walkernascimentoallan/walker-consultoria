@@ -96,7 +96,7 @@ Testes em memória usaram o handler real do AVA. A integração entre dois sites
 | Segredos | Build bloqueia se faltar qualquer um dos obrigatórios |
 
 **Riscos residuais**
-- **Sessões sem limpeza.** Os registros de sessão expirados ficam na loja `sessoes` sem prazo de remoção. Não há impacto de acesso, só de armazenamento. Uma rotina de limpeza pode ser feita depois.
+- **Limpeza.** A função `portal-limpeza` roda todo dia (agendamento `@daily`) e remove sessões expiradas ou revogadas há mais de 24 h, pedidos de código e contadores de limite antigos. Ela não toca em eventos, acessos nem histórico. Deixa um resumo com contagens em `auditoria/limpeza/`. Pela documentação da Netlify, agendamentos rodam só no deploy de produção: no preview, a limpeza só pode ser verificada pelos testes.
 - **Limite por IP sem cabeçalho.** Se a Netlify não enviar `x-nf-client-connection-ip`, todas as requisições desconhecidas dividem um único contador. Na Netlify isso não ocorre, mas vale conferir no preview.
 - **Limite por e-mail não impede tudo.** Quem conhece o e-mail de um aluno ainda pode gerar até três envios por hora. A resposta não revela nada, mas o incômodo é limitado, não zero.
 - **Tempo de resposta diferente.** Quem comprou recebe o e-mail e a resposta demora um pouco mais. O conteúdo da resposta é o mesmo.
