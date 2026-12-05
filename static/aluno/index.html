@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Área do Aluno | Walker Consultoria Educacional</title>
+<link rel="icon" href="/favicon.svg">
+<style>
+:root{--pet:#0e3b3d;--pet2:#17585a;--gold:#c9a24a;--bg:#f4f6f5;--txt:#1d2b2b;--muted:#5f6f6e;--line:#dfe6e5;--err:#9b2c2c;--ok:#1f6b4a}
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:var(--txt);min-height:100vh}
+header{background:var(--pet);color:#fff;padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header .marca{font-weight:700;letter-spacing:.06em}
+header .marca span{color:var(--gold)}
+header button{background:transparent;border:1px solid #ffffff66;color:#fff;padding:8px 14px;border-radius:6px;cursor:pointer}
+main{max-width:920px;margin:0 auto;padding:28px 18px 60px}
+.cartao{background:#fff;border:1px solid var(--line);border-radius:14px;padding:28px;max-width:440px;margin:24px auto;box-shadow:0 8px 30px #0e3b3d10}
+h1{font-size:22px;color:var(--pet);margin:0 0 6px}
+h2{font-size:18px;color:var(--pet);margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 18px;font-size:15px}
+label{display:block;margin:14px 0 6px;font-size:14px;font-weight:600}
+input{width:100%;padding:13px;border:1px solid #c9d3d2;border-radius:8px;font-size:16px}
+input:focus{outline:2px solid var(--gold);border-color:var(--gold)}
+button.primario{width:100%;margin-top:20px;padding:14px;background:var(--pet);color:#fff;border:0;border-radius:8px;font-size:16px;cursor:pointer}
+button.primario:hover{background:var(--pet2)}
+button.link{background:none;border:0;color:var(--pet2);text-decoration:underline;cursor:pointer;padding:6px 0;margin-top:10px;font-size:14px}
+.aviso{min-height:22px;margin:14px 0 0;font-size:14px}
+.aviso.erro{color:var(--err)}
+.aviso.ok{color:var(--ok)}
+.oculto{display:none!important}
+.grade{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));margin-top:20px}
+.curso{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px;border-top:4px solid var(--gold)}
+.curso.bloqueado{border-top-color:#b8c2c1;opacity:.85}
+.selo{display:inline-block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;padding:4px 9px;border-radius:999px;background:#e8f1ef;color:var(--pet);margin-bottom:10px}
+.selo.bloq{background:#f3eaea;color:var(--err)}
+.material{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--line)}
+.material a,.material button{color:var(--pet2);font-weight:600;text-decoration:none;background:none;border:1px solid var(--pet2);border-radius:6px;padding:7px 12px;cursor:pointer;font-size:14px}
+.material a:hover,.material button:hover{background:var(--pet2);color:#fff}
+.vazio{color:var(--muted);font-size:14px;margin:10px 0 0}
+.boas-vindas{margin-top:6px;color:var(--muted)}
+@media (max-width:480px){.cartao{padding:20px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="marca">WALKER <span>CONSULTORIA</span> · Área do Aluno</div>
+  <button id="sair" class="oculto" type="button">Sair</button>
+</header>
+
+<main>
+  <section id="entrada" class="cartao">
+    <h1>Entrar na área do aluno</h1>
+    <p class="sub">Use o e-mail e o CPF informados na compra.</p>
+
+    <form id="form-codigo" novalidate>
+      <label for="email">E-mail da compra</label>
+      <input id="email" type="email" autocomplete="email" required>
+      <label for="cpf">CPF da compra</label>
+      <input id="cpf" type="text" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" required>
+      <button class="primario" type="submit">Enviar código</button>
+    </form>
+
+    <form id="form-entrar" class="oculto" novalidate>
+      <p class="sub">Digite o código de 6 dígitos enviado para o seu e-mail. Ele vale por 10 minutos.</p>
+      <label for="codigo">Código</label>
+      <input id="codigo" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+      <button class="primario" type="submit">Entrar</button>
+      <button class="link" id="voltar" type="button">Usar outro e-mail ou CPF</button>
+    </form>
+
+    <p id="aviso-entrada" class="aviso" role="status" aria-live="polite"></p>
+  </section>
+
+  <section id="painel" class="oculto">
+    <h1 id="saudacao">Seus cursos</h1>
+    <p class="boas-vindas" id="resumo"></p>
+    <div id="cursos" class="grade"></div>
+    <p id="aviso-painel" class="aviso" role="status" aria-live="polite"></p>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const aviso = (el, texto, tipo) => { el.textContent = texto; el.className = "aviso " + (tipo || ""); };
+
+  async function api(caminho, opcoes = {}) {
+    const r = await fetch(caminho, {
+      credentials: "same-origin",
+      ...opcoes,
+      headers: { "content-type": "application/json", ...(opcoes.headers || {}) },
+    });
+    let corpo = {};
+    try { corpo = await r.json(); } catch (_) {}
+    return { status: r.status, ok: r.ok, corpo };
+  }
+
+  let dadosLogin = null;
+
+  $("form-codigo").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = $("email").value.trim();
+    const cpf = $("cpf").value.replace(/\D/g, "");
+    if (!email || cpf.length !== 11) return aviso($("aviso-entrada"), "Informe o e-mail e um CPF com 11 dígitos.", "erro");
+    aviso($("aviso-entrada"), "Enviando código…");
+    const r = await api("/api/portal/codigo", { method: "POST", body: JSON.stringify({ email, cpf }) });
+    if (r.status === 429) return aviso($("aviso-entrada"), r.corpo.erro, "erro");
+    if (!r.ok) return aviso($("aviso-entrada"), "Não foi possível enviar o código agora. Tente novamente.", "erro");
+    dadosLogin = { email, cpf };
+    $("form-codigo").classList.add("oculto");
+    $("form-entrar").classList.remove("oculto");
+    aviso($("aviso-entrada"), r.corpo.mensagem, "ok");
+    $("codigo").focus();
+  });
+
+  $("form-entrar").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!dadosLogin) return;
+    const codigo = $("codigo").value.replace(/\D/g, "");
+    if (codigo.length !== 6) return aviso($("aviso-entrada"), "O código tem 6 dígitos.", "erro");
+    aviso($("aviso-entrada"), "Conferindo…");
+    const r = await api("/api/portal/entrar", { method: "POST", body: JSON.stringify({ ...dadosLogin, codigo }) });
+    if (!r.ok) return aviso($("aviso-entrada"), r.corpo.erro || "Não foi possível entrar.", "erro");
+    $("codigo").value = "";
+    await mostrarPainel();
+  });
+
+  $("voltar").addEventListener("click", () => {
+    $("form-entrar").classList.add("oculto");
+    $("form-codigo").classList.remove("oculto");
+    aviso($("aviso-entrada"), "");
+  });
+
+  $("sair").addEventListener("click", async () => {
+    await api("/api/portal/sessao", { method: "DELETE" });
+    location.reload();
+  });
+
+  function cartaoCurso(curso) {
+    const art = document.createElement("article");
+    art.className = "curso" + (curso.situacao === "ativa" ? "" : " bloqueado");
+
+    const selo = document.createElement("span");
+    selo.className = "selo" + (curso.situacao === "ativa" ? "" : " bloq");
+    selo.textContent = curso.situacao === "ativa" ? "Acesso liberado" : "Acesso bloqueado";
+
+    const titulo = document.createElement("h2");
+    titulo.textContent = curso.titulo;
+
+    const data = document.createElement("p");
+    data.className = "sub";
+    data.textContent = curso.adquirido_em
+      ? "Adquirido em " + new Date(curso.adquirido_em).toLocaleDateString("pt-BR")
+      : "";
+
+    art.append(selo, titulo, data);
+
+    if (curso.situacao !== "ativa") {
+      const p = document.createElement("p");
+      p.className = "vazio";
+      p.textContent = "Este curso não está disponível no momento. Em caso de dúvida, fale com a Walker Consultoria.";
+      art.append(p);
+      return art;
+    }
+
+    if (!curso.materiais.length) {
+      const p = document.createElement("p");
+      p.className = "vazio";
+      p.textContent = "Os materiais deste curso serão liberados em breve.";
+      art.append(p);
+      return art;
+    }
+
+    for (const m of curso.materiais) {
+      const linha = document.createElement("div");
+      linha.className = "material";
+      const nome = document.createElement("span");
+      nome.textContent = m.titulo;
+      linha.append(nome);
+
+      if (m.tipo === "video") {
+        if (m.url) {
+          const a = document.createElement("a");
+          a.href = m.url;
+          a.target = "_blank";
+          a.rel = "noopener";
+          a.textContent = "Assistir";
+          linha.append(a);
+        } else {
+          const p = document.createElement("span");
+          p.className = "vazio";
+          p.textContent = "Em breve";
+          linha.append(p);
+        }
+      } else {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = "Baixar PDF";
+        b.addEventListener("click", () => baixar(m.baixar, b));
+        linha.append(b);
+      }
+      art.append(linha);
+    }
+    return art;
+  }
+
+  async function baixar(caminho, botao) {
+    const original = botao.textContent;
+    botao.disabled = true;
+    botao.textContent = "Preparando…";
+    try {
+      const r = await fetch(caminho, { credentials: "same-origin" });
+      if (!r.ok) {
+        let erro = "Material indisponível.";
+        try { erro = (await r.json()).erro || erro; } catch (_) {}
+        return aviso($("aviso-painel"), erro, "erro");
+      }
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "";
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      aviso($("aviso-painel"), "");
+    } catch (_) {
+      aviso($("aviso-painel"), "Falha de conexão. Tente novamente.", "erro");
+    } finally {
+      botao.disabled = false;
+      botao.textContent = original;
+    }
+  }
+
+  async function mostrarPainel() {
+    const r = await api("/api/portal/sessao");
+    if (!r.ok) return;
+    $("entrada").classList.add("oculto");
+    $("painel").classList.remove("oculto");
+    $("sair").classList.remove("oculto");
+    $("saudacao").textContent = r.corpo.nome ? "Olá, " + r.corpo.nome : "Seus cursos";
+    const liberados = r.corpo.cursos.filter((c) => c.situacao === "ativa").length;
+    $("resumo").textContent = liberados + (liberados === 1 ? " curso liberado" : " cursos liberados");
+    const grade = $("cursos");
+    grade.replaceChildren(...r.corpo.cursos.map(cartaoCurso));
+  }
+
+  // Ao abrir a página, reaproveita a sessão se ela ainda existir
+  mostrarPainel();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+{
+  "_nota": "Catálogo do Portal do Aluno. Os arquivos ficam no Netlify Blobs (loja 'materiais', chave '<curso>/<arquivo>'); nada aqui é público. Cursos sem vídeo usam só PDF.",
+  "cursos": {
+    "novo-marco": {
+      "titulo": "Novo Marco Regulatório na Prática",
+      "kiwify_produto": "Novo Marco Regulatório",
+      "modalidade": "sem-video",
+      "materiais": [
+        { "id": "apostila", "titulo": "Apostila", "tipo": "pdf", "arquivo": "novo-marco-apostila.pdf" },
+        { "id": "slides", "titulo": "Slides", "tipo": "pdf", "arquivo": "novo-marco-slides.pdf" },
+        { "id": "banco", "titulo": "Banco de perguntas", "tipo": "pdf", "arquivo": "novo-marco-banco.pdf" }
+      ]
+    },
+    "gestao-polos": {
+      "titulo": "Gestão de Polos EAD",
+      "kiwify_produto": "Gestão de Polos",
+      "modalidade": "sem-video",
+      "materiais": [
+        { "id": "apostila", "titulo": "Apostila", "tipo": "pdf", "arquivo": "gestao-polos-apostila.pdf" },
+        { "id": "slides", "titulo": "Slides", "tipo": "pdf", "arquivo": "gestao-polos-slides.pdf" },
+        { "id": "banco", "titulo": "Banco de perguntas", "tipo": "pdf", "arquivo": "gestao-polos-banco.pdf" }
+      ]
+    },
+    "captacao": {
+      "titulo": "Captação de Recursos para Instituições de Ensino",
+      "kiwify_produto": "Captação de Recursos",
+      "modalidade": "sem-video",
+      "materiais": [
+        { "id": "apostila", "titulo": "Apostila", "tipo": "pdf", "arquivo": "captacao-apostila.pdf" },
+        { "id": "slides", "titulo": "Slides", "tipo": "pdf", "arquivo": "captacao-slides.pdf" },
+        { "id": "banco", "titulo": "Banco de perguntas", "tipo": "pdf", "arquivo": "captacao-banco.pdf" }
+      ]
+    },
+    "planejamento-estrategico": {
+      "titulo": "Planejamento Estratégico (80 h)",
+      "kiwify_produto": "Planejamento Estratégico",
+      "modalidade": "com-video",
+      "materiais": [
+        { "id": "apostila", "titulo": "Apostila", "tipo": "pdf", "arquivo": "planejamento-apostila.pdf" },
+        { "id": "slides", "titulo": "Slides", "tipo": "pdf", "arquivo": "planejamento-slides.pdf" },
+        { "id": "video-1", "titulo": "Vídeo do Módulo 1", "tipo": "video", "url": "" }
+      ]
+    }
+  }
+}

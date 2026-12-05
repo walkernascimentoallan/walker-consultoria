@@ -1,6 +1,8 @@
 // Recebe os avisos da Kiwify (compra aprovada, reembolso, chargeback)
 // e mantém a lista de alunos que podem emitir certificado.
-import { store, somaStats, chaveAluno, chaveCpf, cursoDoProduto, assinaturaKiwifyOk, json } from "../lib/cert-lib.mjs";
+import { store, somaStats, chaveAluno, chaveCpf, cursoDoProduto, assinaturaKiwifyOk, json, cpfValido, normEmail, soDigitos } from "../lib/cert-lib.mjs";
+import { armazenamento, cursoDoProdutoPortal, processarCompra } from "../lib/portal-lib.mjs";
+import CATALOGO_PORTAL from "../portal/catalogo.json" with { type: "json" };
 
 export default async (req) => {
   if (req.method !== "POST") return json({ ok: false }, 405);
@@ -16,7 +18,21 @@ export default async (req) => {
   const prod = d.Product || d.product || {};
   const email = cli.email, cpf = cli.CPF || cli.cpf || cli.document;
   const curso = cursoDoProduto(prod.product_name || prod.name, prod.product_id || prod.id);
-  if (!email || !cpf || !curso) return json({ ok: true, ignorado: true });
+  // Portal do Aluno: matrícula, bloqueios e idempotência. Falha aqui devolve 500 para a Kiwify reenviar.
+  const cursoPortal = cursoDoProdutoPortal(CATALOGO_PORTAL, prod.product_name || prod.name);
+  if (cursoPortal && email && cpfValido(soDigitos(cpf))) {
+    try {
+      await processarCompra(armazenamento(), {
+        bruto: raw, dados: d, curso: cursoPortal, email: normEmail(email), cpf: soDigitos(cpf),
+      });
+    } catch (e) {
+      console.error("portal: falha ao processar compra", e.message);
+      return json({ ok: false, erro: "portal" }, 500);
+    }
+  }
+
+  // Certificados: só para os cursos com prova
+  if (!email || !cpf || !curso) return json({ ok: true, ignorado: true, portal: Boolean(cursoPortal) });
 
   const s = store();
   const chave = `alunos/${chaveAluno(email, cpf)}/${curso.id}`;

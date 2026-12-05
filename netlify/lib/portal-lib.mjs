@@ -1,0 +1,195 @@
+// Núcleo do Portal do Aluno: matrículas, código de acesso por e-mail, sessão e permissões.
+// As funções recebem o armazenamento como parâmetro (get, getWithMetadata, setJSON),
+// o que permite testar a regra sem a Netlify.
+import { createHash, createHmac, randomInt, randomUUID } from "node:crypto";
+import { getStore } from "@netlify/blobs";
+import { chaveAluno } from "./cert-lib.mjs";
+import { igual } from "./seguranca.mjs";
+
+export const LIMITE_TENTATIVAS = 5;
+export const MINUTOS_CODIGO = 10;
+export const HORAS_SESSAO = 8;
+export const LIMITE_HISTORICO = 50;
+
+export const armazenamento = () => getStore({ name: "portal", consistency: "strong" });
+export const armazenamentoMateriais = () => getStore({ name: "materiais", consistency: "strong" });
+
+const hmac = (texto, segredo) => createHmac("sha256", segredo).update(texto).digest("hex");
+
+// Traduz o status do aviso da Kiwify em uma ação sobre a matrícula
+export function classificarEvento(status) {
+  const s = String(status || "").toLowerCase();
+  if (/chargeback|chargedback/.test(s)) return "bloquear_chargeback";
+  if (/refund|reembols/.test(s)) return "bloquear_reembolso";
+  if (/cancel|recus|expirad|refused|expired/.test(s)) return "cancelar";
+  if (/paid|approved|aprovad/.test(s)) return "ativar";
+  return "atualizar";
+}
+
+export const chaveMatricula = (alunoHash, cursoId) => `matriculas/${alunoHash}/${cursoId}`;
+
+// Acha o curso do portal pelo nome do produto na Kiwify
+export function cursoDoProdutoPortal(catalogo, nomeProduto) {
+  const n = String(nomeProduto || "").toLowerCase();
+  return (
+    Object.entries(catalogo.cursos)
+      .map(([id, c]) => ({ id, ...c }))
+      .find((c) => c.kiwify_produto && n.includes(c.kiwify_produto.toLowerCase())) || null
+  );
+}
+
+// Grava a alteração com controle de concorrência (etag). Se nada mudar, não grava.
+async function atualizarMatricula(s, chave, mudar) {
+  for (let i = 0; i < 5; i++) {
+    const atual = await s.getWithMetadata(chave, { type: "json" });
+    const dados = atual ? atual.data : null;
+    const novo = mudar(dados);
+    if (novo === dados) return { dados, mudou: false };
+    const opcoes = atual ? { onlyIfMatch: atual.etag } : { onlyIfNew: true };
+    const r = await s.setJSON(chave, novo, opcoes);
+    if (!r || r.modified !== false) return { dados: novo, mudou: true };
+  }
+  throw new Error("conflito ao gravar a matrícula");
+}
+
+function anotar(atual, campos, acao, agora) {
+  const historico = [...((atual && atual.historico) || []), {
+    em: agora, acao, pedido: campos.pedido, situacao: campos.situacao,
+  }].slice(-LIMITE_HISTORICO);
+  return { ...(atual || {}), ...campos, historico };
+}
+
+// Regra pura: dado o estado atual e o evento, devolve o novo estado (ou o mesmo objeto se nada muda)
+export function proximoEstado(atual, { acao, pedido, nome, agora }) {
+  const mesmoPedido = Boolean(atual) && atual.pedido === pedido;
+  const nomeFinal = nome || (atual && atual.nome) || "";
+
+  if (acao === "atualizar") {
+    if (!atual || !nome || atual.nome === nome) return atual;
+    return { ...atual, nome };
+  }
+  if (acao === "ativar") {
+    // Mesmo pedido já bloqueado por reembolso ou chargeback continua bloqueado
+    if (mesmoPedido && atual.situacao.startsWith("bloqueada")) return atual;
+    if (mesmoPedido && atual.situacao === "ativa") return atual;
+    return anotar(atual, {
+      situacao: "ativa", pedido, nome: nomeFinal,
+      adquirido_em: (atual && atual.adquirido_em) || agora,
+    }, acao, agora);
+  }
+  if (acao.startsWith("bloquear_")) {
+    // Reembolso ou chargeback de um pedido antigo não mexe em uma compra mais nova
+    if (atual && !mesmoPedido) return atual;
+    const situacao = acao === "bloquear_reembolso" ? "bloqueada_reembolso" : "bloqueada_chargeback";
+    return anotar(atual, {
+      situacao, pedido, nome: nomeFinal,
+      adquirido_em: (atual && atual.adquirido_em) || agora,
+    }, acao, agora);
+  }
+  if (acao === "cancelar") {
+    if (atual && !mesmoPedido) return atual;
+    if (atual && atual.situacao.startsWith("bloqueada")) return atual;
+    return anotar(atual, {
+      situacao: "cancelada", pedido, nome: nomeFinal,
+      adquirido_em: (atual && atual.adquirido_em) || agora,
+    }, acao, agora);
+  }
+  return atual;
+}
+
+// Processa um aviso da Kiwify. Idempotente: o mesmo corpo enviado de novo não altera nada.
+// O marcador do evento só é gravado depois da matrícula, então uma falha no meio
+// faz a Kiwify reenviar e o evento ser processado de novo.
+export async function processarCompra(s, { bruto, dados, curso, email, cpf }) {
+  const idEvento = createHash("sha256").update(bruto).digest("hex");
+  if (await s.get(`eventos/${idEvento}`, { type: "json" })) return { duplicado: true };
+
+  const acao = classificarEvento(dados.order_status || dados.webhook_event_type);
+  const pedido = String(dados.order_id || "");
+  const cliente = dados.Customer || dados.customer || {};
+  const nome = String(cliente.full_name || "").trim().slice(0, 120);
+  const agora = new Date().toISOString();
+  const chave = chaveMatricula(chaveAluno(email, cpf), curso.id);
+
+  const { dados: matricula, mudou } = await atualizarMatricula(s, chave, (atual) =>
+    proximoEstado(atual, { acao, pedido, nome, agora })
+  );
+
+  await s.setJSON(`eventos/${idEvento}`, { acao, pedido, curso: curso.id, em: agora }, { onlyIfNew: true });
+  return { duplicado: false, acao, mudou, situacao: matricula ? matricula.situacao : null };
+}
+
+// Lê todas as matrículas de um aluno nos cursos informados (qualquer situação)
+export async function matriculasDo(s, alunoHash, cursoIds) {
+  const achadas = [];
+  for (const id of cursoIds) {
+    const m = await s.get(chaveMatricula(alunoHash, id), { type: "json" });
+    if (m) achadas.push({ cursoId: id, ...m });
+  }
+  return achadas;
+}
+
+export const ativas = (matriculas) => matriculas.filter((m) => m.situacao === "ativa");
+
+// Código de acesso de 6 dígitos, guardado apenas como HMAC
+export const gerarCodigo = () => String(randomInt(0, 1000000)).padStart(6, "0");
+const hashCodigo = (codigo, alunoHash, segredo) => hmac(`${alunoHash}|${codigo}`, segredo);
+
+export async function emitirCodigo(s, alunoHash, segredo, agora = Date.now()) {
+  const codigo = gerarCodigo();
+  await s.setJSON(`codigos/${alunoHash}`, {
+    hash: hashCodigo(codigo, alunoHash, segredo),
+    exp: agora + MINUTOS_CODIGO * 60000,
+    tentativas: 0,
+    usado: false,
+  });
+  return codigo;
+}
+
+export async function conferirCodigo(s, alunoHash, codigo, segredo, agora = Date.now()) {
+  const reg = await s.get(`codigos/${alunoHash}`, { type: "json" });
+  if (!reg || reg.usado || reg.exp < agora) return { ok: false, motivo: "expirado" };
+  if (reg.tentativas >= LIMITE_TENTATIVAS) return { ok: false, motivo: "bloqueado" };
+  const recebido = hashCodigo(String(codigo || ""), alunoHash, segredo);
+  if (igual(recebido, reg.hash)) {
+    await s.setJSON(`codigos/${alunoHash}`, { ...reg, usado: true, hash: "" });
+    return { ok: true };
+  }
+  await s.setJSON(`codigos/${alunoHash}`, { ...reg, tentativas: reg.tentativas + 1 });
+  return { ok: false, motivo: "incorreto" };
+}
+
+// Sessão em cookie assinado: <hash-do-aluno>.<expiração>.<assinatura>
+export function assinarSessao(alunoHash, segredo, agora = Date.now()) {
+  const corpo = `${alunoHash}.${agora + HORAS_SESSAO * 3600 * 1000}`;
+  return `${corpo}.${hmac(corpo, segredo)}`;
+}
+
+export function lerSessao(cookie, segredo, agora = Date.now()) {
+  if (!segredo || !cookie) return null;
+  const partes = String(cookie).split(".");
+  if (partes.length !== 3) return null;
+  const [alunoHash, exp, mac] = partes;
+  if (!/^[a-f0-9]{64}$/.test(alunoHash) || Number(exp) < agora) return null;
+  return igual(mac, hmac(`${alunoHash}.${exp}`, segredo)) ? { alunoHash } : null;
+}
+
+export function cookieDaRequisicao(req) {
+  const m = (req.headers.get("cookie") || "").match(/(?:^|;\s*)portal_sessao=([^;]+)/);
+  return m ? m[1] : "";
+}
+
+// Regra de download: matrícula ativa no curso e material existente no catálogo
+export function acessoAoMaterial(matriculas, cursoId, catalogo, materialId) {
+  const curso = catalogo.cursos[cursoId];
+  if (!curso) return { ok: false, motivo: "curso" };
+  const material = (curso.materiais || []).find((m) => m.id === materialId);
+  if (!material) return { ok: false, motivo: "material" };
+  const liberado = matriculas.some((m) => m.cursoId === cursoId && m.situacao === "ativa");
+  if (!liberado) return { ok: false, motivo: "sem_matricula" };
+  return { ok: true, material };
+}
+
+export async function registrarAcesso(s, alunoHash, cursoId, materialId, agora = new Date().toISOString()) {
+  await s.setJSON(`acessos/${agora}-${randomUUID()}`, { aluno: alunoHash.slice(0, 16), curso: cursoId, material: materialId, em: agora });
+}

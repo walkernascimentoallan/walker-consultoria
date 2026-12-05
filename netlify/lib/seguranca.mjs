@@ -2,7 +2,11 @@
 import { getStore } from "@netlify/blobs";
 import { timingSafeEqual } from "node:crypto";
 
-export const HOSTS_DO_SITE = ["walkerconsultoria.com.br", "www.walkerconsultoria.com.br"];
+export const HOSTS_DO_SITE = [
+  "walkerconsultoria.com.br",
+  "www.walkerconsultoria.com.br",
+  "aluno.walkerconsultoria.com.br", // Portal do Aluno (após o DNS)
+];
 
 // Cabeçalhos de CORS restritos ao próprio site (nada de "*")
 export const CORS_SITE = {

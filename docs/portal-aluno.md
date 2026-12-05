@@ -1,0 +1,87 @@
+# Portal do Aluno: instalação, publicação e rollback
+
+Estado: **protótipo em homologação local.** Não publicado. Branch: `portal-aluno` (a `main` não foi alterada).
+
+## O que existe
+
+| Arquivo | Função |
+| --- | --- |
+| `netlify/lib/portal-lib.mjs` | Regras: matrícula por compra, idempotência, bloqueios, código por e-mail, sessão e permissão de download |
+| `netlify/lib/portal-email.mjs` | Envio do código pelo Brevo |
+| `netlify/lib/portal-http.mjs` | Resposta JSON com cookies |
+| `netlify/portal/catalogo.json` | Cursos do portal, produto da Kiwify e materiais (sem arquivos públicos) |
+| `netlify/functions/kiwify-webhook.mjs` | Webhook existente, agora também atualiza a matrícula do portal |
+| `netlify/functions/portal-codigo.mjs` | `POST /api/portal/codigo`: envia o código se houver compra ativa |
+| `netlify/functions/portal-entrar.mjs` | `POST /api/portal/entrar`: confere o código e abre a sessão |
+| `netlify/functions/portal-sessao.mjs` | `GET /api/portal/sessao` lista os cursos; `DELETE` encerra a sessão |
+| `netlify/functions/portal-material.mjs` | `GET /api/portal/material?curso=&id=`: entrega o PDF só com matrícula ativa |
+| `static/aluno/index.html` | Página de login e painel do aluno |
+| `tests/portal.test.mjs` | 19 testes dos cenários da lista de aceitação |
+
+## Fluxo
+
+1. A Kiwify envia o aviso para `/api/kiwify?signature=...`. A assinatura HMAC é conferida.
+2. O webhook identifica o curso do portal pelo nome do produto e grava a matrícula na loja `portal`, com a chave `matriculas/<hash>/<curso>`. O hash vem de e-mail + CPF + sal. Nem o CPF nem o e-mail ficam gravados em texto.
+3. Cada aviso é gravado como `eventos/<hash do corpo>` depois de aplicado. Um reenvio com o mesmo corpo não altera nada. Se a gravação falhar no meio, o webhook devolve 500 e a Kiwify reenvia.
+4. O aluno informa e-mail e CPF. Se houver matrícula ativa, recebe um código de 6 dígitos por e-mail. Vale por 10 minutos, aceita 5 tentativas e só pode ser usado uma vez.
+5. Com o código certo, o servidor grava um cookie `portal_sessao` assinado, `HttpOnly`, `Secure`, `SameSite=Strict`, válido por 8 horas e restrito a `/api/portal`.
+6. Cada download confere a sessão, a matrícula ativa no curso e se o material existe no catálogo.
+
+## Regras de bloqueio (decisões a confirmar)
+
+- **Compra aprovada:** ativa a matrícula. Se o mesmo pedido já foi reembolsado ou teve chargeback, continua bloqueado.
+- **Reembolso ou chargeback do pedido que deu acesso:** bloqueia o acesso. Estorno de pedido antigo não mexe em compra nova.
+- **Cancelamento ou recusa:** marca como cancelada, sem acesso. Aprovação posterior do mesmo pedido reativa.
+- **Histórico:** cada mudança é anotada, com até 50 registros por matrícula.
+
+## Variáveis de ambiente (Netlify)
+
+| Variável | Uso | Situação |
+| --- | --- | --- |
+| `KIWIFY_TOKEN` | Assinatura do webhook | já existente |
+| `PORTAL_SEGREDO` | Assina sessões e códigos (use um valor longo e aleatório) | **nova, obrigatória** |
+| `BREVO_API_KEY` | Envio de e-mails transacionais | **nova**; a conta Brevo gratuita precisa de chave de API |
+| `PORTAL_REMETENTE` | E-mail remetente, já verificado no Brevo | **nova**; não foi definido aqui |
+
+Sem `PORTAL_SEGREDO`, as rotas do portal respondem 503. Sem `BREVO_API_KEY` ou `PORTAL_REMETENTE`, a compra é registrada, mas o código não é enviado. A falha é registrada no log.
+
+## Publicação (passo a passo, depois de autorização)
+
+1. Revisar a branch `portal-aluno` e fazer o merge na `main`. Só depois da autorização.
+2. Configurar as três variáveis acima no painel da Netlify.
+3. DNS: criar um registro `CNAME` para `aluno.walkerconsultoria.com.br` apontando para o site da Netlify, e adicionar o domínio em *Domain management*.
+4. Roteamento do subdomínio. Adicionar ao `netlify.toml`, **somente depois do DNS estar ativo**, as regras abaixo. Não foram testadas:
+
+```toml
+[[redirects]]
+  from = "https://aluno.walkerconsultoria.com.br/api/*"
+  to = "/api/:splat"
+  status = 200
+
+[[redirects]]
+  from = "https://aluno.walkerconsultoria.com.br/*"
+  to = "/aluno/:splat"
+  status = 200
+```
+
+5. Carregar os PDFs de cada curso na loja `materiais`, com a chave `<curso>/<arquivo>` (exemplo: `novo-marco/novo-marco-apostila.pdf`). **Ainda não existe ferramenta para isso.** Até lá, os downloads respondem "arquivo ainda não disponível".
+6. Testar com uma compra simulada na Kiwify (modo de teste), antes de qualquer venda real.
+
+## Rollback
+
+- **Código:** `git revert` do merge na `main`, ou publicar o commit anterior pela Netlify (*Deploys → Publish deploy*).
+- **Webhook:** o trecho do portal fica isolado em um bloco `try`. Para desligar só o portal, remova `PORTAL_SEGREDO`. O webhook de certificados continua funcionando.
+- **Dados:** a loja `portal` não é apagada no rollback. Matrículas gravadas continuam lá.
+- **Acesso:** para bloquear todos os alunos de uma vez, apague `PORTAL_SEGREDO` e troque o valor. Todas as sessões deixam de ser válidas.
+
+## O que ainda não está pronto
+
+- **Integração com o SGA-AVA:** não foi feita. O AVA não tem endpoint para receber matrícula de fora, e o modelo de módulos prevê quatro videoaulas. O portal guarda a matrícula por conta própria.
+- **Upload dos PDFs:** falta a ferramenta para carregar os materiais.
+- **Envio de e-mail:** a chamada à API do Brevo segue a documentação pública, mas não foi testada com chave real.
+- **Formato real do aviso da Kiwify:** o código lê `order_status`, `order_id`, `Customer` e `Product`, como no webhook existente. Confirme com um aviso real de teste.
+- **Chargeback:** os textos de status (`chargedback`, `chargeback`) são suposições. Confirme os valores que a Kiwify envia.
+- **Limite de tentativas:** o contador é aproximado, sem transação. Serve para frear abuso, não para contar com exatidão.
+- **Segurança:** CPF não é segredo forte. A segunda etapa, o código enviado ao e-mail, é que protege a conta. Se alguém souber o e-mail e o CPF, recebe o código no e-mail do próprio aluno.
+- **Revisão de LGPD:** o texto da política de privacidade ainda precisa ser atualizado para citar o portal. Precisa de parecer jurídico.
+- **Revisão visual:** a página não foi vista no navegador nem no celular.
