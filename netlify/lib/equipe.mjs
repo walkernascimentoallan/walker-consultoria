@@ -15,6 +15,7 @@ export const PERMISSOES = {
   funil: ["proprietario", "admin", "secretaria", "coordenacao"],
   whatsapp: ["proprietario", "admin"],
   exclusao_total: ["proprietario"], // só o proprietário, com autorização específica
+  dados_completos: ["proprietario", "admin", "secretaria"], // CPF e e-mail completos (listagem sai mascarada)
 };
 
 // Identifica quem chamou a função. Devolve null se não houver conta válida.

@@ -162,7 +162,8 @@ test("atualização do aluno não troca o RA, mesmo que o navegador envie outro"
   await operar(admin(), { op: "update", col: "alunos", id: "alunoa1", data: { nome: "Ana Renomeada", ra: "00000042" } });
   const depois = await sistema().get("alunos/alunoa1", { type: "json" });
   assert.equal(depois.ra, original);
-  assert.equal(depois.nome, "Ana Renomeada");
+  // Nome só muda pela edição explícita da pessoa: matrícula não renomeia a pessoa
+  assert.equal(depois.nome, ANA.nome);
 });
 
 test("RA é o mesmo na Gestão e na compra, em qualquer ordem", async () => {

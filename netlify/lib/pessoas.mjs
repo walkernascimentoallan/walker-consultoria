@@ -40,14 +40,15 @@ export async function resolverPessoa({ identidades, sistema, nome, email, cpf, r
   const anterior = await sistema.get(chave, { type: "json" });
   const pessoa = {
     ra,
-    nome: nome || (anterior && anterior.nome) || "",
+    // Cadastro já existente não é alterado por matrícula nova: nome, e-mail e CPF só mudam por edição explícita
+    nome: (anterior && anterior.nome) || nome || "",
     email: anterior && anterior.email ? anterior.email : e,
     cpf: anterior && anterior.cpf ? anterior.cpf : c,
     criado_em: (anterior && anterior.criado_em) || agora,
     atualizado_em: agora,
   };
   await sistema.setJSON(chave, pessoa);
-  return { ra, pessoa };
+  return { ra, pessoa, existia: !!anterior };
 }
 
 // Atualiza o nome da pessoa e as cópias em todas as matrículas de curso dela.

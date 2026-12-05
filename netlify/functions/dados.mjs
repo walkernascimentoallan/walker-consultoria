@@ -7,6 +7,7 @@
 import { getStore } from "@netlify/blobs";
 import { CORS_SITE, EMAIL_RE, texto } from "../lib/seguranca.mjs";
 import { identificar, pode, permissaoDaOperacao } from "../lib/equipe.mjs";
+import { ehMascarado, mascararRegistro, podeVerCompleto } from "../lib/privacidade.mjs";
 import { chaveDe, desempacotar } from "../lib/backup-lib.mjs";
 import { normEmail, soDigitos } from "../lib/cert-lib.mjs";
 import { lojaIdentidades } from "../lib/ra.mjs";
@@ -17,7 +18,9 @@ import { eventosDaMatricula, historicoAtualizado, propagarPessoa, resolverPessoa
 const SITUACOES = ["Cursando", "Aprovado", "Reprovado", "Progressão Parcial", "Concluído"];
 const STATUS_ALUNO = ["Ativo", "Trancado", "Concluído", "Desligado"];
 const NIVEIS = ["Graduação", "Pós-graduação", "Curso livre"];
-const COLS = ["cursos", "alunos", "matriculas", "config"];
+const COLS = ["cursos", "alunos", "matriculas", "config", "pessoas"];
+// Coleções com CPF e e-mail: a leitura sai mascarada, salvo ?completo=1 com permissão
+const COLS_PESSOAIS = ["alunos", "pessoas"];
 
 const json = (status, corpo) =>
   new Response(JSON.stringify(corpo), {
@@ -100,7 +103,38 @@ function validarMatricula(m, id, estado) {
   }
 }
 
+// Edição explícita da pessoa (só o nome). CPF e e-mail passam pelo procedimento de alteração cadastral.
+async function editarPessoa(s, ra, data) {
+  if (!/^\d{8}$/.test(ra)) throw new Erro("RA inválido.", 400);
+  const atual = await s.get(`pessoas/${ra}`, { type: "json" });
+  if (!atual) throw new Erro("Pessoa não encontrada.", 404);
+  const d = data || {};
+  if (d.cpf !== undefined && !ehMascarado(d.cpf) && soDigitos(d.cpf) !== soDigitos(atual.cpf)) {
+    throw new Erro("CPF não pode ser alterado por esta tela. Use o procedimento de alteração cadastral.", 409);
+  }
+  if (d.email !== undefined && !ehMascarado(d.email) && normEmail(d.email) !== normEmail(atual.email)) {
+    throw new Erro("E-mail não pode ser alterado por esta tela. Use o procedimento de alteração cadastral.", 409);
+  }
+  const nome = texto(String(d.nome ?? "").trim(), 160);
+  if (!ok(nome, 2, 160)) throw new Erro("Informe o nome da pessoa (2 a 160 caracteres).");
+  if (nome === atual.nome) return { campos: [] };
+  await s.setJSON(`pessoas/${ra}`, { ...atual, nome, atualizado_em: new Date().toISOString() });
+  await propagarPessoa(s, ra, { nome });
+  // Matrículas do portal ligadas ao mesmo RA também levam o nome
+  const portal = getStore({ name: "portal", consistency: "strong" });
+  const { blobs } = await portal.list({ prefix: "matriculas/" });
+  for (const b of blobs) {
+    const m = await portal.get(b.key, { type: "json" });
+    if (m && m.ra === ra && m.nome !== nome) await portal.setJSON(b.key, { ...m, nome });
+  }
+  return { campos: ["nome"] };
+}
+
 async function aplicar(s, estado, { op, col, id, data }, quem = "") {
+  if (op === "editar" || col === "pessoas") {
+    if (op !== "editar" || col !== "pessoas") throw new Erro("Operação não permitida para esta coleção.", 400);
+    return editarPessoa(s, id, data);
+  }
   if (col === "config") {
     if (op === "delete") {
       await s.setJSON("config/geral", { maxProgressao: 3 });
@@ -128,6 +162,7 @@ async function aplicar(s, estado, { op, col, id, data }, quem = "") {
     return;
   }
 
+  let pessoaExistente = false;
   const { id: _ignorado, ...entrada } = data || {};
   const atual = estado[col].find((x) => x.id === id) || {};
   const novo = op === "update" ? { ...atual, ...entrada } : { ...entrada };
@@ -143,6 +178,9 @@ async function aplicar(s, estado, { op, col, id, data }, quem = "") {
   } else if (col === "alunos") {
     // Matrícula de curso. A pessoa é única (um RA); cada curso é uma matrícula própria.
     const existia = estado.alunos.some((x) => x.id === id);
+    // Valor mascarado (vindo da listagem) não é dado novo: mantém o que está gravado
+    if (ehMascarado(novo.cpf)) novo.cpf = atual.cpf;
+    if (ehMascarado(novo.email)) novo.email = atual.email;
     // Código de matrícula é do servidor: em cadastro novo é sempre gerado; em alteração, mantém o atual
     novo.matricula = existia ? atual.matricula : undefined;
     validarAluno(novo, id, estado, existia);
@@ -156,6 +194,7 @@ async function aplicar(s, estado, { op, col, id, data }, quem = "") {
       identidades: lojaIdentidades(), sistema: s, nome: novo.nome, email: emailNovo, cpf: cpfNovo,
       raAtual: existia ? (atual.pessoaId || atual.ra || null) : null, origem: "gestao", agora,
     });
+    pessoaExistente = !!pessoa.existia;
     if (pessoa.erro) {
       throw new Erro(pessoa.erro === "cpf-em-uso"
         ? "Este CPF já está cadastrado com outro e-mail. Use o procedimento de alteração cadastral."
@@ -189,10 +228,13 @@ async function aplicar(s, estado, { op, col, id, data }, quem = "") {
   if (col === "alunos") await recalcularAluno(s, id);
   else if (col === "matriculas") await recalcularAluno(s, novo.alunoId);
   else if (col === "cursos") for (const a of estado.alunos.filter((x) => x.cursoId === id)) await recalcularAluno(s, a.id);
+  if (col === "alunos") return { ra: novo.ra, matricula: novo.matricula, pessoaExistente };
+  return undefined;
 }
 
 // Trilha de auditoria: quem (conta individual), o quê, em qual registro e quando
-async function registrar(s, identidade, { op, col, id }) {
+// Só metadados: nunca nome, CPF ou e-mail. "campos" lista apenas os NOMES dos campos alterados.
+async function registrar(s, identidade, { op, col, id, campos }) {
   const agora = new Date().toISOString();
   await s.setJSON(`log/${agora}-${Math.random().toString(36).slice(2, 8)}`, {
     quem: identidade.quem,
@@ -200,6 +242,7 @@ async function registrar(s, identidade, { op, col, id }) {
     op,
     col,
     id: id || "geral",
+    ...(campos && campos.length ? { campos } : {}),
     em: agora,
   });
 }
@@ -229,10 +272,20 @@ export default async (req, context) => {
     }
     if (!pode(identidade, "ler")) return json(403, { erro: "sem permissão" });
     const col = url.searchParams.get("col");
-    if (!col || !["cursos", "alunos", "matriculas", "config"].includes(col)) return json(400, { erro: "coleção inválida" });
+    if (!col || !["cursos", "alunos", "matriculas", "config", "pessoas"].includes(col)) return json(400, { erro: "coleção inválida" });
+    const completo = url.searchParams.get("completo") === "1" && COLS_PESSOAIS.includes(col);
+    // CPF e e-mail completos: só com permissão, e cada leitura fica na auditoria (sem os valores)
+    if (completo) {
+      if (!podeVerCompleto(identidade)) return json(403, { erro: "sem permissão para ver dados completos" });
+      await registrar(dados, identidade, { op: "ler_completo", col, id: "geral" });
+    }
     const { blobs } = await dados.list({ prefix: col + "/" });
     const docs = await Promise.all(
-      blobs.map(async (b) => ({ id: b.key.slice(col.length + 1), data: await dados.get(b.key, { type: "json" }) }))
+      blobs.map(async (b) => {
+        const data = await dados.get(b.key, { type: "json" });
+        const id = b.key.slice(col.length + 1);
+        return { id, data: COLS_PESSOAIS.includes(col) && !completo ? mascararRegistro(data) : data };
+      })
     );
     return json(200, { docs });
   }
@@ -246,7 +299,7 @@ export default async (req, context) => {
     return json(400, { erro: "json inválido" });
   }
   const { op, col, id, data } = corpo || {};
-  if (!["set", "update", "delete"].includes(op) || !COLS.includes(col)) return json(400, { erro: "operação inválida" });
+  if (!["set", "update", "delete", "editar"].includes(op) || !COLS.includes(col)) return json(400, { erro: "operação inválida" });
   // Permissão por operação: excluir e alterar configuração são mais restritos que gravar
   if (!pode(identidade, permissaoDaOperacao(op, col))) return json(403, { erro: "sem permissão para esta operação" });
   if (col !== "config" && !(typeof id === "string" && /^[a-z0-9]{4,40}$/i.test(id))) {
@@ -256,9 +309,9 @@ export default async (req, context) => {
 
   try {
     const estado = await lerTudo(dados);
-    await aplicar(dados, estado, { op, col, id, data }, identidade.quem);
-    await registrar(dados, identidade, { op, col, id });
-    return json(200, { ok: true });
+    const resultado = (await aplicar(dados, estado, { op, col, id, data }, identidade.quem)) || {};
+    await registrar(dados, identidade, { op, col, id, campos: resultado.campos });
+    return json(200, { ok: true, ...(resultado.ra ? { ra: resultado.ra, matricula: resultado.matricula, pessoaExistente: resultado.pessoaExistente } : {}), ...(resultado.campos ? { campos: resultado.campos } : {}) });
   } catch (e) {
     if (e instanceof Erro) return json(e.status, { erro: e.message });
     console.log("dados: falha", e && e.message);

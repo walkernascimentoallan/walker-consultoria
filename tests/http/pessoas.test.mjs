@@ -143,9 +143,12 @@ test("nome corrigido em uma matrícula vale para a pessoa e para todas as matrí
   await aluno("tstmati1", ANA, "tstcursoi");
   await aluno("tstmatj1", ANA, "tstcursoj");
   const raAna = await raDeMatricula("tstmati1");
-  await operar({ op: "update", col: "alunos", id: "tstmati1", data: { nome: "Ana Corrigida" } });
+  // Edição explícita da pessoa (não pela matrícula): propaga às matrículas dela
+  const r = await operar({ op: "editar", col: "pessoas", id: raAna, data: { nome: "Ana Corrigida" } });
+  assert.equal(r.status, 200, await r.clone().text());
   assert.equal((await sistema().get(`pessoas/${raAna}`, { type: "json" })).nome, "Ana Corrigida");
   assert.equal((await sistema().get("alunos/tstmatj1", { type: "json" })).nome, "Ana Corrigida");
+  assert.equal((await sistema().get("alunos/tstmati1", { type: "json" })).nome, "Ana Corrigida");
 });
 
 test("e-mail e CPF não mudam por cadastro de matrícula (exige procedimento de alteração)", async () => {

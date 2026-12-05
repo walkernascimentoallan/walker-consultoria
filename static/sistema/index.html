@@ -143,30 +143,46 @@ function ouvir(col, next, error) {
 const somenteDigitos = v => String(v || '').replace(/\D/g, '');
 const formatarCpf = v => { const d = somenteDigitos(v).padEnd(11, '').slice(0, 11); return d.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1-$2'); };
 const cpfValido = v => { const d = somenteDigitos(v); return d.length === 11 && !/^(\d)\1{10}$/.test(d); };
-// Pessoa = um RA. Cada matrícula de curso aponta para ela; nome, e-mail e CPF são cópias da pessoa.
+// Pessoa = um RA. Vem de pessoas/ (inclusive sem matrícula); matrículas de curso apontam para ela.
 const chavePessoa = a => a.pessoaId || a.ra || a.id;
-function pessoasDoCadastro() {
+function pessoasDaGestao() {
   const mapa = new Map();
+  for (const p of state.pessoas) {
+    mapa.set(p.id, { ra: p.id, nome: p.nome || '', cpf: p.cpf || '', email: p.email || '', matriculas: [] });
+  }
   for (const a of state.alunos) {
     const chave = chavePessoa(a);
-    if (!mapa.has(chave)) mapa.set(chave, { ra: a.ra || a.matricula, nome: a.nome, cpf: a.cpf, email: a.email, matriculas: [] });
+    if (!mapa.has(chave)) mapa.set(chave, { ra: chave, nome: a.nome || '', cpf: a.cpf || '', email: a.email || '', matriculas: [] });
     mapa.get(chave).matriculas.push(a);
   }
-  return [...mapa.values()];
+  return [...mapa.values()].sort((x, y) => String(x.ra).localeCompare(String(y.ra)));
 }
-const identidadeAluno = a => `RA ${a.ra || a.matricula} · ${a.nome} · CPF ${formatarCpf(a.cpf || '')}`;
+// Situação da pessoa a partir das matrículas de curso (status do aluno)
+function situacaoPessoa(matriculas) {
+  if (matriculas.some(m => m.status === 'Ativo')) return { rotulo: 'Com matrícula ativa', detalhe: '' };
+  if (!matriculas.length) return { rotulo: 'Sem matrícula ativa', detalhe: 'nenhuma matrícula' };
+  if (matriculas.some(m => m.status === 'Trancado')) return { rotulo: 'Sem matrícula ativa', detalhe: 'trancada' };
+  return { rotulo: 'Matrícula encerrada', detalhe: 'concluída ou desligada' };
+}
+// CPF mascarado vindo do servidor não é formatado (não é número completo)
+const exibirCpf = v => (String(v || '').includes('*') ? String(v) : formatarCpf(v || ''));
+const identidadeAluno = a => `RA ${a.ra || a.matricula} · ${a.nome} · CPF ${exibirCpf(a.cpf)}`;
 
 const SITUACOES = ['Cursando', 'Aprovado', 'Reprovado', 'Progressão Parcial', 'Concluído'];
 const STATUS_ALUNO = ['Ativo', 'Trancado', 'Concluído', 'Desligado'];
 const VIEWS = { painel: 'Painel', funil: 'Funil', cursos: 'Cursos', alunos: 'Alunos', matriculas: 'Matrículas', carteirinha: 'Carteirinha', prontuario: 'Prontuário', historico: 'Histórico', diploma: 'Diploma', dados: 'Dados' };
 const CONFIG_PATH = 'config/geral';
-const COLS = ['cursos', 'alunos', 'matriculas'];
+const COLS = ['cursos', 'alunos', 'matriculas', 'pessoas'];
 
 let view = 'painel';
 let selAluno = null;
 let store = null;               // namespace do db compartilhado
 let loaded = {};                // coleções que já responderam
-let state = { cursos: [], alunos: [], matriculas: [], config: { maxProgressao: 3 } };
+let state = { cursos: [], alunos: [], matriculas: [], pessoas: [], config: { maxProgressao: 3 } };
+let editandoPessoa = null;     // RA da pessoa cujo nome está em edição
+let dadosVisiveis = null;      // CPF e e-mail completos exibidos sob pedido (ficam só nesta tela)
+const enviando = new Set();    // formulários com envio em andamento (evita envio duplicado)
+const assinaturas = {};        // para redesenhar só quando os dados mudam (não apaga o que está sendo digitado)
 let loadTimer = null;
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -201,9 +217,42 @@ function erroDeGravacao(e) {
   return 'Não foi possível salvar. Verifique sua conexão e tente de novo.';
 }
 
-async function gravar(fn) {
-  try { await fn(); }
-  catch (e) { showMsg(erroDeGravacao(e)); }
+// Recarrega as coleções do servidor e redesenha: a tela mostra o que foi gravado sem esperar a leitura periódica
+async function recarregarTudo() {
+  for (const col of ['cursos', 'alunos', 'matriculas', 'pessoas']) {
+    const d = await pedir('GET', '/api/dados?col=' + col);
+    state[col] = d.docs.map(x => ({ id: x.id, ...x.data }));
+    // Mesma assinatura da leitura periódica: sem isso, a próxima leitura pareceria uma mudança e redesenharia
+    assinaturas[col] = JSON.stringify(state[col]);
+  }
+  render();
+}
+
+// Grava uma vez (cliques repetidos são ignorados), atualiza as tabelas e confirma ou mostra o erro
+async function gravar(fn, { form, antes, ok } = {}) {
+  const chave = form ? form.id : null;
+  if (chave && enviando.has(chave)) return;
+  if (chave) enviando.add(chave);
+  const botoes = form ? [...form.querySelectorAll('button')] : [];
+  botoes.forEach(b => { b.disabled = true; });
+  let resposta;
+  try {
+    resposta = await fn();
+  } catch (e) {
+    if (chave) enviando.delete(chave);
+    botoes.forEach(b => { b.disabled = false; });
+    showMsg(erroDeGravacao(e));
+    return;
+  }
+  if (chave) enviando.delete(chave);
+  if (antes) antes(resposta);
+  try {
+    await recarregarTudo();
+  } catch (e) {
+    showMsg('Salvo, mas não foi possível atualizar a tela. Recarregue a página.');
+    return;
+  }
+  if (ok) showMsg(typeof ok === 'function' ? ok(resposta) : ok);
 }
 
 // ---------- Escrita ----------
@@ -237,7 +286,7 @@ const acoes = {
   },
   async addAluno(dados) {
     // RA e código de matrícula são definidos pelo servidor. Mesma pessoa (CPF + e-mail) recebe o mesmo RA.
-    await saveDoc('alunos', uid(), { ...dados, cpf: somenteDigitos(dados.cpf), status: 'Ativo' });
+    return saveDoc('alunos', uid(), { ...dados, cpf: somenteDigitos(dados.cpf), status: 'Ativo' });
   },
   async setSituacaoFinanceira(id, situacao) {
     await patchDoc('alunos', id, { situacaoFinanceira: situacao });
@@ -276,10 +325,12 @@ const acoes = {
 };
 
 // ---------- Leitura ----------
+let primeiraTela = false;
 function checarCarregamento() {
   if (COLS.every(c => loaded[c])) {
     clearTimeout(loadTimer);
-    render();
+    // Desenha uma vez na carga inicial; depois, só quando os dados mudam (não apaga o que está sendo digitado)
+    if (!primeiraTela) { primeiraTela = true; render(); }
   }
 }
 
@@ -303,16 +354,21 @@ async function iniciar() {
 
   COLS.forEach(col => {
     store.collection(col).onSnapshot(snap => {
-      state[col] = snap.docs.filter(d => d.exists).map(d => ({ id: d.id, ...d.data() }));
+      const novo = snap.docs.filter(d => d.exists).map(d => ({ id: d.id, ...d.data() }));
+      const assinatura = JSON.stringify(novo);
+      const mudou = assinatura !== assinaturas[col];
+      assinaturas[col] = assinatura;
+      state[col] = novo;
       loaded[col] = true;
       checarCarregamento();
-      if (loaded[col] && view) render();
+      if (mudou && loaded[col] && view) render();
     }, err => showMsg('Erro ao carregar dados: ' + (err.message || err.code)));
   });
 
   store.doc(CONFIG_PATH).onSnapshot(snap => {
+    const antes = JSON.stringify(state.config);
     if (snap.exists) state.config = { maxProgressao: 3, ...snap.data() };
-    render();
+    if (JSON.stringify(state.config) !== antes) render();
   }, err => showMsg('Erro ao carregar configuração: ' + (err.message || err.code)));
 }
 
@@ -332,7 +388,7 @@ function renderPainel() {
   return `
     <div id="msg"></div>
     <div class="stats">
-      <div class="stat"><b>${pessoasDoCadastro().length}</b><span>Pessoas (RA)</span></div>
+      <div class="stat"><b>${pessoasDaGestao().length}</b><span>Pessoas (RA)</span></div>
       <div class="stat"><b>${state.alunos.length}</b><span>Matrículas de curso</span></div>
       <div class="stat"><b>${ativos}</b><span>Alunos ativos</span></div>
       <div class="stat"><b>${state.cursos.length}</b><span>Cursos</span></div>
@@ -387,6 +443,43 @@ function renderCursos() {
     ${cursos || '<p class="muted">Nenhum curso cadastrado ainda.</p>'}`;
 }
 
+function linhasPessoas() {
+  return pessoasDaGestao().map(p => {
+    const sit = situacaoPessoa(p.matriculas);
+    return `<tr>
+      <td>${esc(p.ra)}</td><td>${esc(p.nome)}</td><td>${esc(exibirCpf(p.cpf))}</td><td>${esc(p.email || '—')}</td>
+      <td>${esc(sit.rotulo)}${sit.detalhe ? ` <small class="muted">(${esc(sit.detalhe)})</small>` : ''}</td>
+      <td>${p.matriculas.length}</td>
+      <td><button class="ghost" data-ver-dados="${esc(p.ra)}">Ver CPF e e-mail</button>
+          <button class="ghost" data-editar-pessoa="${esc(p.ra)}">Editar nome</button></td>
+    </tr>`;
+  }).join('');
+}
+
+function formularioEditarPessoa() {
+  const p = pessoasDaGestao().find(x => x.ra === editandoPessoa);
+  if (!p) return '';
+  return `<form class="row" id="fEditarPessoa" data-ra="${esc(p.ra)}">
+    <label>Nome da pessoa (RA ${esc(p.ra)})<input name="nome" required maxlength="160" value="${esc(p.nome)}"></label>
+    <p class="muted" style="margin:0 0 8px">A alteração vale para todas as matrículas desta pessoa. CPF e e-mail não mudam aqui.</p>
+    <button class="primary">Salvar nome</button>
+    <button type="button" class="ghost" data-cancelar-editar>Cancelar</button>
+  </form>`;
+}
+
+// Dado completo sob pedido: o servidor exige permissão e registra a leitura na auditoria
+async function verDadosCompletos(ra) {
+  try {
+    const d = await pedir('GET', '/api/dados?col=pessoas&completo=1');
+    const p = d.docs.find(x => x.id === ra);
+    if (!p) { showMsg('Pessoa não encontrada.'); return; }
+    dadosVisiveis = { ra, cpf: p.data.cpf || '', email: p.data.email || '' };
+    render();
+  } catch (e) {
+    showMsg(e.code === 'permission-denied' ? 'Seu perfil não pode ver CPF e e-mail completos.' : erroDeGravacao(e));
+  }
+}
+
 function renderAlunos() {
   const opts = state.cursos.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
   const rows = state.alunos.map(a => {
@@ -394,7 +487,7 @@ function renderAlunos() {
     const p = progressaoDoAluno(a.id);
     return `<tr data-busca="${esc((a.nome + ' ' + a.matricula).toLowerCase())}" data-curso="${esc(a.cursoId)}">
       <td>${esc(a.nome)}</td>
-      <td>RA ${esc(a.ra || a.matricula)}<br><small class="muted">Matrícula ${esc(a.matricula)} · CPF ${esc(formatarCpf(a.cpf || ''))}</small></td>
+      <td>RA ${esc(a.ra || a.matricula)}<br><small class="muted">Matrícula ${esc(a.matricula)} · CPF ${esc(exibirCpf(a.cpf))}</small></td>
       <td>${esc(c ? c.nome : '—')}</td>
       <td>${esc(a.periodo)}</td>
       <td><select data-status-aluno="${a.id}">
@@ -423,14 +516,12 @@ function renderAlunos() {
     </div>
     <div class="card">
       <h2>Pessoas</h2>
-      <p class="muted">Um RA por pessoa, independentemente do número de cursos.</p>
+      <p class="muted">Um RA por pessoa, mesmo com vários cursos. Pessoa sem matrícula continua cadastrada e mantém o RA. CPF e e-mail aparecem mascarados.</p>
+      ${dadosVisiveis ? `<div class="alert">RA ${esc(dadosVisiveis.ra)} · CPF ${esc(formatarCpf(dadosVisiveis.cpf))} · E-mail ${esc(dadosVisiveis.email)} <button class="ghost" data-ocultar-dados>Ocultar</button></div>` : ''}
+      ${editandoPessoa ? formularioEditarPessoa() : ''}
       <table>
-        <tr><th>RA</th><th>Nome</th><th>CPF</th><th>E-mail</th><th>Matrículas</th><th>Cursos</th></tr>
-        ${pessoasDoCadastro().map(p => `<tr>
-          <td>${esc(p.ra)}</td><td>${esc(p.nome)}</td><td>${esc(formatarCpf(p.cpf || ''))}</td><td>${esc(p.email || '—')}</td>
-          <td>${p.matriculas.length}</td>
-          <td>${esc(p.matriculas.map(m => { const c = cursoById(m.cursoId); return c ? c.nome : '—'; }).join(', '))}</td>
-        </tr>`).join('') || '<tr><td colspan="6" class="muted">Nenhuma pessoa cadastrada.</td></tr>'}
+        <tr><th>RA</th><th>Nome</th><th>CPF</th><th>E-mail</th><th>Situação</th><th>Matrículas</th><th></th></tr>
+        ${linhasPessoas() || '<tr><td colspan="7" class="muted">Nenhuma pessoa cadastrada.</td></tr>'}
       </table>
     </div>
     <div class="card">
@@ -624,12 +715,23 @@ function renderCarteirinha() {
     </div>`;
 }
 
-function gerarCarteirinhas() {
+async function gerarCarteirinhas() {
   const ids = [...document.querySelectorAll('[data-sel]:checked')].map(x => x.dataset.sel);
   const alunos = ids.map(id => state.alunos.find(a => a.id === id)).filter(Boolean);
   const bloqueados = alunos.filter(a => !a.carteirinhaLiberada);
   const emitir = alunos.filter(a => a.carteirinhaLiberada);
   if (!emitir.length) { showMsg('Selecione alunos marcados como "Pago ou isento".'); return; }
+  // Janela aberta já no clique (navegadores bloqueiam janela aberta depois de uma espera)
+  const janela = window.open('', '_blank');
+  let completos;
+  try {
+    const d = await pedir('GET', '/api/dados?col=alunos&completo=1');
+    completos = Object.fromEntries(d.docs.map(x => [x.id, x.data]));
+  } catch (e) {
+    if (janela) janela.close();
+    showMsg(e.code === 'permission-denied' ? 'Seu perfil não pode emitir carteirinhas com CPF completo.' : erroDeGravacao(e));
+    return;
+  }
   const validade = document.getElementById('validadeCarteira').value;
   const orgao = document.getElementById('orgaoCarteira').value;
   const cartao = a => {
@@ -637,14 +739,14 @@ function gerarCarteirinhas() {
     return `<div class="cart frente">
         <img src="${location.origin}/${CART_LOGO}" class="logo" alt="">
         <div class="foto"></div>
-        <div class="dados"><b>${esc(a.nome)}</b><span>RA ${esc(a.ra || a.matricula)}</span><span>CPF ${esc(formatarCpf(a.cpf || ''))}</span><span>${esc(c ? c.nome : '')}</span><span>Validade ${esc(validade)}</span></div>
+        <div class="dados"><b>${esc(a.nome)}</b><span>RA ${esc(a.ra || a.matricula)}</span><span>CPF ${esc(formatarCpf((completos[a.id] || {}).cpf || ''))}</span><span>${esc(c ? c.nome : '')}</span><span>Validade ${esc(validade)}</span></div>
       </div>
       <div class="cart verso">
         <p>Carteirinha estudantil de uso pessoal e intransferível.</p>
         <p>Emitida por ${esc(orgao)}.</p>
       </div>`;
   };
-  const w = window.open('', '_blank');
+  const w = janela;
   w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Carteirinhas</title>
     <style>
       @page { size: 86mm 54mm; margin: 0; }
@@ -696,7 +798,7 @@ function renderProntuario() {
       <table><tr><th>Data</th><th>Ocorrência</th></tr>
       ${lista.map(o => `<tr><td>${esc(o.data)}</td><td>${esc(o.texto)}</td></tr>`).join('') || '<tr><td colspan="2" class="muted">Nenhuma ocorrência.</td></tr>'}</table>`;
   } else {
-    corpo = `<table><tr><th>E-mail</th><td>${esc(a.email || '—')}</td></tr><tr><th>Período atual</th><td>${esc(a.periodo)}</td></tr><tr><th>Situação do aluno</th><td>${esc(a.status)}</td></tr></table>`;
+    corpo = `<table><tr><th>E-mail</th><td>${esc(a.email || '—')} ${a.email ? `<button class="ghost" data-ver-email="${esc(a.id)}">Ver completo</button>` : ''}</td></tr><tr><th>Período atual</th><td>${esc(a.periodo)}</td></tr><tr><th>Situação do aluno</th><td>${esc(a.status)}</td></tr></table>`;
   }
   return `
     <div id="msg"></div>
@@ -857,6 +959,24 @@ document.addEventListener('click', async e => {
     return;
   }
 
+  const verDados = e.target.closest('[data-ver-dados]');
+  if (verDados) { verDadosCompletos(verDados.dataset.verDados); return; }
+  if (e.target.closest('[data-ocultar-dados]')) { dadosVisiveis = null; render(); return; }
+  const editarPessoa = e.target.closest('[data-editar-pessoa]');
+  if (editarPessoa) { editandoPessoa = editarPessoa.dataset.editarPessoa; render(); return; }
+  if (e.target.closest('[data-cancelar-editar]')) { editandoPessoa = null; render(); return; }
+  const verEmail = e.target.closest('[data-ver-email]');
+  if (verEmail) {
+    try {
+      const d = await pedir('GET', '/api/dados?col=alunos&completo=1');
+      const reg = d.docs.find(x => x.id === verEmail.dataset.verEmail);
+      showMsg(reg && reg.data.email ? `E-mail completo: ${reg.data.email}` : 'Sem e-mail cadastrado.');
+    } catch (err) {
+      showMsg(err.code === 'permission-denied' ? 'Seu perfil não pode ver o e-mail completo.' : erroDeGravacao(err));
+    }
+    return;
+  }
+
   const delCurso = e.target.closest('[data-del-curso]');
   if (delCurso) {
     const id = delCurso.dataset.delCurso;
@@ -986,16 +1106,26 @@ document.addEventListener('submit', e => {
   }
   if (f.id === 'fAluno') {
     if (!cpfValido(data.cpf)) { showMsg('CPF inválido.'); return; }
-    const pessoa = state.alunos.find(a => somenteDigitos(a.cpf) === somenteDigitos(data.cpf));
-    if (pessoa && state.alunos.some(a => chavePessoa(a) === chavePessoa(pessoa) && a.cursoId === data.cursoId)) {
-      showMsg('Esta pessoa já tem matrícula neste curso.'); return;
-    }
-    if (pessoa) showMsg(`Esta pessoa já tem RA ${pessoa.ra || pessoa.matricula}. A nova matrícula ficará vinculada a ele.`);
     gravar(() => acoes.addAluno({
       nome: data.nome.trim(), cpf: somenteDigitos(data.cpf),
       email: (data.email || '').trim(), cursoId: data.cursoId,
       periodo: Number(data.periodo) || 1
-    }));
+    }), {
+      form: f,
+      ok: r => (r && r.pessoaExistente
+        ? `Matrícula criada para a pessoa com RA ${r.ra}. Nome, CPF e e-mail já cadastrados foram mantidos.`
+        : `Pessoa cadastrada com RA ${r.ra} e primeira matrícula criada.`)
+    });
+    return;
+  }
+
+  if (f.id === 'fEditarPessoa') {
+    const ra = f.dataset.ra;
+    gravar(() => pedir('POST', '/api/dados', { op: 'editar', col: 'pessoas', id: ra, data: { nome: data.nome.trim() } }), {
+      form: f,
+      antes: () => { editandoPessoa = null; },
+      ok: 'Nome atualizado em todas as matrículas desta pessoa.'
+    });
     return;
   }
 
