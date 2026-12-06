@@ -3,7 +3,6 @@
 // GET ?codigo=XXXX (público): confirma se o código existe e devolve os dados básicos.
 import { getStore } from "@netlify/blobs";
 import { CORS_SITE, limitar, origemValida, texto } from "../lib/seguranca.mjs";
-import { sessaoTemp } from "../lib/acesso-temp.mjs";
 
 const PERFIS = ["admin", "secretaria", "coordenacao"];
 const CODIGO_RE = /^[A-Z0-9]{8,24}$/;
@@ -32,7 +31,7 @@ export default async (req, context) => {
 
   let usuario = context.clientContext && context.clientContext.user;
   const perfis = (usuario && usuario.app_metadata && usuario.app_metadata.roles) || [];
-  const autorizado = (usuario && perfis.some((p) => PERFIS.includes(p))) || sessaoTemp(req);
+  const autorizado = !!(usuario && perfis.some((p) => PERFIS.includes(p)));
   if (!autorizado) return json(401, { erro: "não autorizado" });
 
   let corpo;

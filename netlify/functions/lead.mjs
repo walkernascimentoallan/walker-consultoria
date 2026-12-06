@@ -3,6 +3,7 @@
 // Variáveis no Netlify: BREVO_API_KEY e BREVO_LIST_ID.
 import { getStore } from "@netlify/blobs";
 import { CORS_SITE, EMAIL_RE, limitar, origemValida, texto } from "../lib/seguranca.mjs";
+import { nomeDoErro, protegerErros } from "../lib/erros.mjs";
 
 const json = (status, body) =>
   new Response(JSON.stringify(body), {
@@ -10,7 +11,7 @@ const json = (status, body) =>
     headers: { "content-type": "application/json", "cache-control": "no-store", ...CORS_SITE },
   });
 
-export default async (req) => {
+const tratar = async (req, context) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_SITE });
   if (req.method !== "POST") return json(405, { erro: "método não permitido" });
   if (!origemValida(req)) return json(403, { erro: "origem não permitida" });
@@ -65,7 +66,7 @@ export default async (req) => {
       etapa: "novo",
     });
   } catch (e) {
-    console.log("lead: falha ao gravar no funil", e && e.message);
+    console.log("lead: falha ao gravar no funil", nomeDoErro(e));
   }
 
   const r = await fetch("https://api.brevo.com/v3/contacts", {
@@ -96,5 +97,7 @@ export default async (req) => {
   if (r.status === 201 || r.status === 204) return json(200, { ok: true });
   return json(502, { erro: "falha ao salvar no Brevo", status: r.status });
 };
+
+export default protegerErros("lead", tratar, CORS_SITE);
 
 export const config = { path: "/api/lead" };

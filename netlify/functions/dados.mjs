@@ -6,7 +6,7 @@
 // Toda gravação é registrada em log (quem, o quê, quando).
 import { getStore } from "@netlify/blobs";
 import { CORS_SITE, EMAIL_RE, texto } from "../lib/seguranca.mjs";
-import { sessaoTemp } from "../lib/acesso-temp.mjs";
+import { nomeDoErro, protegerErros } from "../lib/erros.mjs";
 
 const PERFIS = ["admin", "secretaria", "coordenacao"];
 const SITUACOES = ["Cursando", "Aprovado", "Reprovado", "Progressão Parcial", "Concluído"];
@@ -142,11 +142,10 @@ async function registrar(s, usuario, { op, col, id }) {
   });
 }
 
-export default async (req, context) => {
+const tratar = async (req, context) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_SITE });
 
   let usuario = context.clientContext && context.clientContext.user;
-  if (!usuario && sessaoTemp(req)) usuario = { email: "acesso-temporario", app_metadata: { roles: ["admin"] } };
   if (!usuario) return json(401, { erro: "não autorizado" });
   const perfis = (usuario.app_metadata && usuario.app_metadata.roles) || [];
   if (!perfis.some((p) => PERFIS.includes(p))) return json(403, { erro: "sem permissão" });
@@ -194,9 +193,11 @@ export default async (req, context) => {
     return json(200, { ok: true });
   } catch (e) {
     if (e instanceof Erro) return json(e.status, { erro: e.message });
-    console.log("dados: falha", e && e.message);
+    console.log("dados: falha", nomeDoErro(e));
     return json(500, { erro: "falha ao gravar" });
   }
 };
+
+export default protegerErros("dados", tratar, CORS_SITE);
 
 export const config = { path: "/api/dados" };
