@@ -1,7 +1,7 @@
 // Disparo de WhatsApp pela API oficial (Meta Cloud API), só para leads com consentimento.
 // Ações: criar (monta a fila a partir do funil), enviar (envia um lote respeitando o limite diário), listar.
 // Variáveis no Netlify: WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, WA_LIMITE_DIARIO (padrão 50), WA_LOTE (padrão 20).
-import { getStore } from "@netlify/blobs";
+import { loja } from "../lib/lojas.mjs";
 import { CORS_SITE } from "../lib/seguranca.mjs";
 import { nomeDoErro, protegerErros } from "../lib/erros.mjs";
 
@@ -93,8 +93,8 @@ const tratar = async (req, context) => {
   const porAdmin = !!(u && u.app_metadata && Array.isArray(u.app_metadata.roles) && u.app_metadata.roles.includes("admin"));
   if (!porAdmin) return json(401, { erro: "não autorizado" });
 
-  const fila = getStore({ name: "wa_fila", consistency: "strong" });
-  const leads = getStore({ name: "leads", consistency: "strong" });
+  const fila = loja("wa_fila", context);
+  const leads = loja("leads", context);
 
   if (req.method === "GET") {
     const { blobs } = await fila.list();

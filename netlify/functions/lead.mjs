@@ -1,7 +1,7 @@
 // Captação: grava o contato no funil (Netlify Blobs, store "leads") e no Brevo (lista do site).
 // Proteções: origem do site, limite por IP, tamanho máximo do corpo, validação e limite de tamanho dos campos.
 // Variáveis no Netlify: BREVO_API_KEY e BREVO_LIST_ID.
-import { getStore } from "@netlify/blobs";
+import { loja } from "../lib/lojas.mjs";
 import { CORS_SITE, EMAIL_RE, limitar, origemValida, texto } from "../lib/seguranca.mjs";
 import { nomeDoErro, protegerErros } from "../lib/erros.mjs";
 
@@ -20,7 +20,7 @@ const tratar = async (req, context) => {
   if (tamanho > 10000) return json(413, { erro: "conteúdo muito grande" });
 
   // No máximo 15 envios por hora por IP
-  if (!(await limitar(req, "lead", 15, 3600))) {
+  if (!(await limitar(req, "lead", 15, 3600, context))) {
     return json(429, { erro: "muitas tentativas. Tente de novo mais tarde." });
   }
 
@@ -53,7 +53,7 @@ const tratar = async (req, context) => {
   // Funil: guarda o lead no armazenamento próprio, mesmo que o Brevo falhe.
   try {
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    await getStore({ name: "leads", consistency: "strong" }).setJSON(id, {
+    await loja("leads", context).setJSON(id, {
       id,
       criado_em: new Date().toISOString(),
       nome,

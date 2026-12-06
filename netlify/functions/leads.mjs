@@ -1,5 +1,5 @@
 // Funil de leads: lista e atualiza a etapa. Somente admin pelo Netlify Identity.
-import { getStore } from "@netlify/blobs";
+import { loja } from "../lib/lojas.mjs";
 import { CORS_SITE } from "../lib/seguranca.mjs";
 
 const ETAPAS = ["novo", "contatado", "agendado", "proposta", "fechado", "perdido"];
@@ -19,7 +19,7 @@ export default async (req, context) => {
   const porLogin = perfis.includes("admin");
   if (!porLogin) return json(401, { erro: "não autorizado" });
 
-  const s = getStore({ name: "leads", consistency: "strong" });
+  const s = loja("leads", context);
 
   if (req.method === "GET") {
     const { blobs } = await s.list();

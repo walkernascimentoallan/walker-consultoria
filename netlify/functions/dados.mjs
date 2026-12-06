@@ -4,7 +4,7 @@
 //  - remover disciplina remove as matrículas nela; matrícula só em disciplina do curso do aluno;
 //  - matrícula de aluno, matrícula única por aluno; limite de progressão entre 0 e 20.
 // Toda gravação é registrada em log (quem, o quê, quando).
-import { getStore } from "@netlify/blobs";
+import { loja } from "../lib/lojas.mjs";
 import { CORS_SITE, EMAIL_RE, texto } from "../lib/seguranca.mjs";
 import { nomeDoErro, protegerErros } from "../lib/erros.mjs";
 
@@ -151,13 +151,13 @@ const tratar = async (req, context) => {
   const perfis = (usuario.app_metadata && usuario.app_metadata.roles) || [];
   if (!perfis.some((p) => PERFIS.includes(p))) return json(403, { erro: "sem permissão" });
 
-  const dados = getStore({ name: "sistema", consistency: "strong" });
+  const dados = loja("sistema", context);
 
   if (req.method === "GET") {
     const url = new URL(req.url);
     if (url.searchParams.get("acao") === "backup") {
       if (!perfis.includes("admin")) return json(403, { erro: "somente administradores" });
-      const b = getStore({ name: "backups", consistency: "strong" });
+      const b = loja("backups", context);
       const { blobs } = await b.list();
       if (!blobs.length) return json(404, { erro: "nenhum backup ainda" });
       const ultimo = blobs.map((x) => x.key).sort().pop();

@@ -1,9 +1,7 @@
-import * as blobsModulo from "@netlify/blobs";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import CFG from "../../content/certificacao.json" with { type: "json" };
 import CURSOS from "../../content/cursos.json" with { type: "json" };
 
-export const store = () => blobsModulo.getStore({ name: "certificados", consistency: "strong" });
 const SALT = () => process.env.CERT_SALT || "wce-walkerconsultoria.com.br";
 
 export const soDigitos = (s) => String(s || "").replace(/\D/g, "");
@@ -102,7 +100,7 @@ export const json = (obj, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-export async function somaStats(cursoId, campo, s = store()) {
+export async function somaStats(cursoId, campo, s) {
   const d = (await s.get("stats", { type: "json" })) || { total: 0, cursos: {} };
   d.cursos = d.cursos || {};
   d.cursos[cursoId] = d.cursos[cursoId] || { emitidos: 0, alunos: 0 };

@@ -17,7 +17,7 @@ const tratar = async (req, context) => {
   if (req.method === "DELETE") return json(200, { ok: true }, { "set-cookie": cookieLimpo });
   if (req.method !== "POST") return json(405, { erro: "método não permitido" });
 
-  if (!(await limitar(req, "acessotmp", 10, 900))) {
+  if (!(await limitar(req, "acessotmp", 10, 900, context))) {
     return json(429, { erro: "muitas tentativas. Aguarde alguns minutos." });
   }
   const segredo = process.env.ACESSO_TEMPORARIO || "";

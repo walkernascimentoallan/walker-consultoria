@@ -1,8 +1,9 @@
 // Emissão (POST /api/certificado) e consulta (GET /api/certificado?n=...&c=...)
 import {
-  store as storeReal, somaStats, chaveAluno, chaveCpf, cpfValido, cpfMascara, cursoCfg, notaMinima, prefixo, codigoNovo,
+  somaStats, chaveAluno, chaveCpf, cpfValido, cpfMascara, cursoCfg, notaMinima, prefixo, codigoNovo,
   json, normEmail, gabaritoDoCurso, tentativasMax, limiteIpHora, contarTentativa,
 } from "../lib/cert-lib.mjs";
+import { loja } from "../lib/lojas.mjs";
 
 // Mesma resposta para "sem compra" e "compra estornada": não revela se a compra existe.
 const NEGADO = "Não foi possível emitir o certificado com estes dados. Confira o e-mail e o CPF usados na compra. Se precisar de ajuda, fale com a secretaria.";
@@ -12,7 +13,8 @@ const publico = (c) => ({
   data: c.data, ementa: c.ementa, conteudo: c.conteudo, situacao: c.situacao,
 });
 
-export function criarTratador({ s = storeReal(), env = process.env, agora = () => Date.now() } = {}) {
+export function criarTratador({ s, env = process.env, agora = () => Date.now() } = {}) {
+  if (!s) throw new Error("loja de certificados obrigatória");
   return async (req, context) => {
     const url = new URL(req.url);
 
@@ -102,10 +104,10 @@ export function criarTratador({ s = storeReal(), env = process.env, agora = () =
   };
 }
 
-let tratador = null;
+// A loja depende do ambiente do deploy (produção ou preview): não pode ser criada uma única vez.
 export default async (req, context) => {
-  tratador ??= criarTratador();
-  return tratador(req, context);
+  const tratar = criarTratador({ s: loja("certificados", context) });
+  return tratar(req, context);
 };
 
 export const config = { path: "/api/certificado" };
