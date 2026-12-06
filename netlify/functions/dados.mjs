@@ -8,11 +8,12 @@ import { getStore } from "@netlify/blobs";
 import { CORS_SITE, EMAIL_RE, texto } from "../lib/seguranca.mjs";
 import { nomeDoErro, protegerErros } from "../lib/erros.mjs";
 
-const PERFIS = ["admin", "secretaria", "coordenacao"];
+const PERFIS = ["admin", "secretaria"];
 const SITUACOES = ["Cursando", "Aprovado", "Reprovado", "Progressão Parcial", "Concluído"];
 const STATUS_ALUNO = ["Ativo", "Trancado", "Concluído", "Desligado"];
 const NIVEIS = ["Graduação", "Pós-graduação", "Curso livre"];
 const COLS = ["cursos", "alunos", "matriculas", "config"];
+
 
 const json = (status, corpo) =>
   new Response(JSON.stringify(corpo), {
@@ -164,6 +165,7 @@ const tratar = async (req, context) => {
     }
     const col = url.searchParams.get("col");
     if (!col || !["cursos", "alunos", "matriculas", "config"].includes(col)) return json(400, { erro: "coleção inválida" });
+    if (col === "config" && !perfis.includes("admin")) return json(403, { erro: "somente administradores" });
     const { blobs } = await dados.list({ prefix: col + "/" });
     const docs = await Promise.all(
       blobs.map(async (b) => ({ id: b.key.slice(col.length + 1), data: await dados.get(b.key, { type: "json" }) }))
@@ -185,6 +187,7 @@ const tratar = async (req, context) => {
     return json(400, { erro: "identificador inválido" });
   }
   if (data !== undefined && (typeof data !== "object" || Array.isArray(data))) return json(400, { erro: "dados inválidos" });
+  if (!perfis.includes("admin")) return json(403, { erro: "somente administradores podem gravar" });
 
   try {
     const estado = await lerTudo(dados);

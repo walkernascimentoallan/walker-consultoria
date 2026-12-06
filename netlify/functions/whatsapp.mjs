@@ -1,8 +1,8 @@
 // Disparo de WhatsApp pela API oficial (Meta Cloud API), só para leads com consentimento.
 // Ações: criar (monta a fila a partir do funil), enviar (envia um lote respeitando o limite diário), listar.
-// Variáveis no Netlify: LEADS_TOKEN, WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, WA_LIMITE_DIARIO (padrão 50), WA_LOTE (padrão 20).
+// Variáveis no Netlify: WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, WA_LIMITE_DIARIO (padrão 50), WA_LOTE (padrão 20).
 import { getStore } from "@netlify/blobs";
-import { CORS_SITE, igual } from "../lib/seguranca.mjs";
+import { CORS_SITE } from "../lib/seguranca.mjs";
 import { nomeDoErro, protegerErros } from "../lib/erros.mjs";
 
 const CORS = {
@@ -89,9 +89,9 @@ async function enviar(filaStore, lote, limiteDia) {
 
 const tratar = async (req, context) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
-  const token = process.env.LEADS_TOKEN;
-  const enviado = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!token || !igual(enviado, token)) return json(401, { erro: "não autorizado" });
+  const u = context.clientContext && context.clientContext.user;
+  const porAdmin = !!(u && u.app_metadata && Array.isArray(u.app_metadata.roles) && u.app_metadata.roles.includes("admin"));
+  if (!porAdmin) return json(401, { erro: "não autorizado" });
 
   const fila = getStore({ name: "wa_fila", consistency: "strong" });
   const leads = getStore({ name: "leads", consistency: "strong" });

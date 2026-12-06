@@ -4,7 +4,7 @@
 import { getStore } from "@netlify/blobs";
 import { CORS_SITE, limitar, origemValida, texto } from "../lib/seguranca.mjs";
 
-const PERFIS = ["admin", "secretaria", "coordenacao"];
+const PERFIS = ["admin", "secretaria"];
 const CODIGO_RE = /^[A-Z0-9]{8,24}$/;
 
 const json = (status, corpo) =>

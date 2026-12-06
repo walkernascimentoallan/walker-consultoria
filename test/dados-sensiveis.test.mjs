@@ -69,7 +69,7 @@ function filaComUmPendente() {
 }
 const reqEnviar = () => new Request("https://site.invalid/api/whatsapp", {
   method: "POST",
-  headers: { authorization: "Bearer segredo-leads-ficticio", "content-type": "application/json" },
+  headers: { "content-type": "application/json" },
   body: JSON.stringify({ acao: "enviar", lote: 5 }),
 });
 const itemGravado = () => chamadas.filter((c) => c.nome === "wa_fila" && c.op === "setJSON" && c.chave === "item1").pop();
@@ -79,7 +79,7 @@ test("whatsapp: erro da Meta (com telefone, e-mail e token) não vai para a fila
   fetchAtual = async () => new Response(JSON.stringify({ error: {
     message: `Número ${TEL} inválido para ${EMAIL} com token ${TOKEN_META}`, code: 131026 } }), { status: 400 });
   const m = await importar.whatsapp();
-  const { valor, logs } = await capturar(() => m.default(reqEnviar(), PRODUCAO));
+  const { valor, logs } = await capturar(() => m.default(reqEnviar(), ADMIN));
   const corpo = await valor.text();
   assert.equal(itemGravado().valor.erro, "api_400_131026");
   semPIIFila(JSON.stringify(itemGravado().valor), "fila");
@@ -90,7 +90,7 @@ test("whatsapp: falha de rede com mensagem contendo dados não vai para a fila",
   limpar(); filaComUmPendente();
   fetchAtual = async () => { throw new Error(`connect ECONNREFUSED ${TEL} token=${TOKEN_META}`); };
   const m = await importar.whatsapp();
-  const { valor, logs } = await capturar(() => m.default(reqEnviar(), PRODUCAO));
+  const { valor, logs } = await capturar(() => m.default(reqEnviar(), ADMIN));
   assert.equal(itemGravado().valor.erro, "falha_de_envio");
   semPIIFila(JSON.stringify(itemGravado().valor), "fila");
   semPII(await valor.text(), "resposta"); semPII(logs, "log");
@@ -101,7 +101,7 @@ test("whatsapp: resposta não-JSON com nome do aluno (erro de parse) não vai pa
   limpar(); filaComUmPendente();
   fetchAtual = async () => new Response(`<html>${NOME} ${EMAIL}</html>`, { status: 200 });
   const m = await importar.whatsapp();
-  const { valor, logs } = await capturar(() => m.default(reqEnviar(), PRODUCAO));
+  const { valor, logs } = await capturar(() => m.default(reqEnviar(), ADMIN));
   assert.equal(itemGravado().valor.erro, "falha_de_envio");
   semPIIFila(JSON.stringify(itemGravado().valor), "fila");
   semPII(await valor.text(), "resposta"); semPII(logs, "log");
@@ -111,7 +111,7 @@ test("whatsapp: falha inesperada no armazenamento devolve erro genérico, sem da
   limpar(); filaComUmPendente();
   falhas["wa_fila.setJSON"] = new Error(`gravação recusada para ${EMAIL} ${CPF}`);
   const m = await importar.whatsapp();
-  const { valor, logs } = await capturar(() => m.default(reqEnviar(), PRODUCAO));
+  const { valor, logs } = await capturar(() => m.default(reqEnviar(), ADMIN));
   assert.equal(valor.status, 500);
   assert.equal(await valor.text(), JSON.stringify({ erro: "falha interna" }));
   semPII(logs, "log"); assert.match(logs, /whatsapp: falha inesperada \(Error\)/);
@@ -302,7 +302,7 @@ test("CORS: falha interna de whatsapp responde com a origem do site e os método
   limpar(); filaComUmPendente();
   falhas["wa_fila.setJSON"] = new Error("gravação recusada");
   const m = await importar.whatsapp();
-  const { valor } = await capturar(() => m.default(reqEnviar(), PRODUCAO));
+  const { valor } = await capturar(() => m.default(reqEnviar(), ADMIN));
   assert.equal(valor.status, 500);
   assert.equal(valor.headers.get("access-control-allow-origin"), ORIGEM_DO_SITE);
   assert.equal(valor.headers.get("access-control-allow-methods"), "GET, POST, OPTIONS");
@@ -361,7 +361,7 @@ test("nome de erro envenenado não vai para o log de whatsapp", async () => {
   limpar(); filaComUmPendente();
   fetchAtual = async () => { throw erroComNome(NOME_ENVENENADO); };
   const m = await importar.whatsapp();
-  const { valor, logs } = await capturar(() => m.default(reqEnviar(), PRODUCAO));
+  const { valor, logs } = await capturar(() => m.default(reqEnviar(), ADMIN));
   assert.equal(valor.status, 200);
   assert.match(logs, /whatsapp: falha de envio erro/);
   semPII(logs, "log");

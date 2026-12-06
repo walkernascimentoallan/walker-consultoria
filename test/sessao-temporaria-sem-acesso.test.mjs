@@ -56,9 +56,9 @@ test("leads: sessão temporária válida não lê nem altera leads (401)", async
   assert.equal(acessouDados(), false);
 });
 
-test("leads: token de integração continua funcionando (não foi removido junto)", async () => {
+test("leads: LEADS_TOKEN sozinho não autoriza acesso (401)", async () => {
   limpar();
   const m = await import("../netlify/functions/leads.mjs");
-  const r = await m.default(new Request("https://site.invalid/api/leads", { headers: { authorization: "Bearer segredo-leads-ficticio" } }), ctx);
-  assert.notEqual(r.status, 401);
+  const r = await m.default(new Request("https://site.invalid/api/leads", { headers: { authorization: "Bearer segredo-leads-ficticio" } }), { deploy: { context: "production" } });
+  assert.equal(r.status, 401);
 });
