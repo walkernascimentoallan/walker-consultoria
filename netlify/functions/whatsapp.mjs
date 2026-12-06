@@ -1,8 +1,9 @@
 // Disparo de WhatsApp pela API oficial (Meta Cloud API), só para leads com consentimento.
 // Ações: criar (monta a fila a partir do funil), enviar (envia um lote respeitando o limite diário), listar.
-// Variáveis no Netlify: LEADS_TOKEN, WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, WA_LIMITE_DIARIO (padrão 50), WA_LOTE (padrão 20).
-import { getStore } from "@netlify/blobs";
-import { CORS_SITE, igual } from "../lib/seguranca.mjs";
+// Variáveis no Netlify: WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, WA_LIMITE_DIARIO (padrão 50), WA_LOTE (padrão 20).
+import { loja } from "../lib/lojas.mjs";
+import { CORS_SITE } from "../lib/seguranca.mjs";
+import { nomeDoErro, protegerErros } from "../lib/erros.mjs";
 
 const CORS = {
   ...CORS_SITE,
@@ -71,11 +72,14 @@ async function enviar(filaStore, lote, limiteDia) {
         await filaStore.setJSON(it.id, { ...it, status: "enviado", enviado_em: new Date().toISOString(), msg_id: corpo.messages && corpo.messages[0] && corpo.messages[0].id });
         enviados++;
       } else {
-        await filaStore.setJSON(it.id, { ...it, status: "falhou", erro: (corpo.error && corpo.error.message) || r.status });
+        // Só código, nunca a mensagem da Meta (pode citar telefone, e-mail ou token)
+        const codigo = corpo.error && Number.isInteger(corpo.error.code) ? "_" + corpo.error.code : "";
+        await filaStore.setJSON(it.id, { ...it, status: "falhou", erro: "api_" + r.status + codigo });
         falhas++;
       }
     } catch (e) {
-      await filaStore.setJSON(it.id, { ...it, status: "falhou", erro: e.message });
+      console.log("whatsapp: falha de envio", nomeDoErro(e));
+      await filaStore.setJSON(it.id, { ...it, status: "falhou", erro: "falha_de_envio" });
       falhas++;
     }
   }
@@ -83,14 +87,14 @@ async function enviar(filaStore, lote, limiteDia) {
   return { enviados, falhas, restante_hoje: restante - enviados };
 }
 
-export default async (req) => {
+const tratar = async (req, context) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
-  const token = process.env.LEADS_TOKEN;
-  const enviado = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!token || !igual(enviado, token)) return json(401, { erro: "não autorizado" });
+  const u = context.clientContext && context.clientContext.user;
+  const porAdmin = !!(u && u.app_metadata && Array.isArray(u.app_metadata.roles) && u.app_metadata.roles.includes("admin"));
+  if (!porAdmin) return json(401, { erro: "não autorizado" });
 
-  const fila = getStore({ name: "wa_fila", consistency: "strong" });
-  const leads = getStore({ name: "leads", consistency: "strong" });
+  const fila = loja("wa_fila", context);
+  const leads = loja("leads", context);
 
   if (req.method === "GET") {
     const { blobs } = await fila.list();
@@ -108,7 +112,7 @@ export default async (req) => {
       return json(200, await criar(fila, leads, d.etapa || null, d.modelo));
     }
     if (d.acao === "enviar") {
-      if (!process.env.WHATSAPP_TOKEN || !process.env.WHATSAPP_PHONE_ID) return json(503, { erro: "WhatsApp não configurado" });
+      if (!process.env.WHATSAPP_TOKEN || !process.env.WHATSAPP_PHONE_ID) return json(503, { erro: "indisponível" });
       const lote = Math.min(Number(d.lote) || Number(process.env.WA_LOTE) || 20, 50);
       return json(200, await enviar(fila, lote, Number(process.env.WA_LIMITE_DIARIO) || 50));
     }
@@ -117,5 +121,7 @@ export default async (req) => {
 
   return json(405, { erro: "método não permitido" });
 };
+
+export default protegerErros("whatsapp", tratar, CORS);
 
 export const config = { path: "/api/whatsapp" };

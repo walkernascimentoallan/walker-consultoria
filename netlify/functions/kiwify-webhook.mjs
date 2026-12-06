@@ -1,8 +1,9 @@
 // Recebe os avisos da Kiwify (compra aprovada, reembolso, chargeback)
 // e mantém a lista de alunos que podem emitir certificado.
-import { store, somaStats, chaveAluno, chaveCpf, cursoDoProduto, assinaturaKiwifyOk, json } from "../lib/cert-lib.mjs";
+import { somaStats, chaveAluno, chaveCpf, cursoDoProduto, assinaturaKiwifyOk, json } from "../lib/cert-lib.mjs";
+import { loja } from "../lib/lojas.mjs";
 
-export default async (req) => {
+export default async (req, context) => {
   if (req.method !== "POST") return json({ ok: false }, 405);
   const raw = await req.text();
   const url = new URL(req.url);
@@ -18,7 +19,7 @@ export default async (req) => {
   const curso = cursoDoProduto(prod.product_name || prod.name, prod.product_id || prod.id);
   if (!email || !cpf || !curso) return json({ ok: true, ignorado: true });
 
-  const s = store();
+  const s = loja("certificados", context);
   const chave = `alunos/${chaveAluno(email, cpf)}/${curso.id}`;
   const status = String(d.order_status || d.webhook_event_type || "").toLowerCase();
   const estorno = /refund|reembols|chargeback|chargedback/.test(status);
@@ -35,7 +36,7 @@ export default async (req) => {
   }
   if (/paid|approved|aprovad/.test(status)) {
     const antes = await s.get(chave, { type: "json" });
-    if (!antes) await somaStats(curso.id, "alunos");
+    if (!antes) await somaStats(curso.id, "alunos", s);
     await s.setJSON(chave, { situacao: "ativo", pedido: d.order_id, nome: cli.full_name || "", em: new Date().toISOString() });
     return json({ ok: true, registrado: true });
   }

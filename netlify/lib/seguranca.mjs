@@ -1,6 +1,6 @@
 // Utilidades de segurança compartilhadas pelas funções do site.
-import { getStore } from "@netlify/blobs";
 import { timingSafeEqual } from "node:crypto";
+import { loja } from "./lojas.mjs";
 
 export const HOSTS_DO_SITE = ["walkerconsultoria.com.br", "www.walkerconsultoria.com.br"];
 
@@ -30,9 +30,9 @@ export function ipDe(req) {
 
 // Limite de requisições por IP em uma janela de tempo.
 // Aproximado (sem transação): serve para frear abuso, não para contar com exatidão.
-export async function limitar(req, nome, max, janelaSeg) {
+export async function limitar(req, nome, max, janelaSeg, context) {
   const bucket = Math.floor(Date.now() / (janelaSeg * 1000));
-  const s = getStore({ name: "limites", consistency: "strong" });
+  const s = loja("limites", context);
   const chave = `${nome}/${ipDe(req)}/${bucket}`;
   const atual = (await s.get(chave, { type: "json" })) || { n: 0 };
   if (atual.n >= max) return false;

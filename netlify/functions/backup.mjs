@@ -1,8 +1,8 @@
 // Cópia diária automática dos dados do Gestão Acadêmica. Guarda os últimos 30 dias.
-import { getStore } from "@netlify/blobs";
+import { loja } from "../lib/lojas.mjs";
 
-export default async () => {
-  const origem = getStore({ name: "sistema", consistency: "strong" });
+export default async (req, context) => {
+  const origem = loja("sistema", context);
   const estado = { cursos: [], alunos: [], matriculas: [], config: null };
   for (const col of ["cursos", "alunos", "matriculas"]) {
     const { blobs } = await origem.list({ prefix: col + "/" });
@@ -10,7 +10,7 @@ export default async () => {
   }
   estado.config = (await origem.get("config/geral", { type: "json" })) || { maxProgressao: 3 };
 
-  const destino = getStore({ name: "backups", consistency: "strong" });
+  const destino = loja("backups", context);
   const dia = new Date().toISOString().slice(0, 10);
   await destino.setJSON(dia, { gerado_em: new Date().toISOString(), ...estado });
 

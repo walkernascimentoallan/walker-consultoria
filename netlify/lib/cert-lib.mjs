@@ -1,9 +1,7 @@
-import { getStore } from "@netlify/blobs";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import CFG from "../../content/certificacao.json" with { type: "json" };
 import CURSOS from "../../content/cursos.json" with { type: "json" };
 
-export const store = () => getStore({ name: "certificados", consistency: "strong" });
 const SALT = () => process.env.CERT_SALT || "wce-walkerconsultoria.com.br";
 
 export const soDigitos = (s) => String(s || "").replace(/\D/g, "");
@@ -56,6 +54,34 @@ export function cursoDoProduto(nomeProduto, idProduto) {
 }
 
 export const notaMinima = () => CFG.nota_minima || 7;
+export const tentativasMax = () => CFG.tentativas_max || 5;
+export const limiteIpHora = () => CFG.limite_ip_hora || 30;
+
+// Gabarito fica só no servidor, na variável CERT_GABARITO (JSON: {"<curso>": [0..3, ...]}).
+// Sem gabarito válido para o curso, a emissão fica fechada (retorna null).
+export function gabaritoDoCurso(id, env = process.env) {
+  const curso = (CFG.cursos || []).find((x) => x.id === id);
+  if (!curso) return null;
+  let mapa;
+  try { mapa = JSON.parse(env.CERT_GABARITO || "null"); } catch { return null; }
+  const g = mapa && mapa[id];
+  if (!Array.isArray(g) || g.length !== curso.perguntas.length) return null;
+  const ok = g.every((r, i) => Number.isInteger(r) && r >= 0 && r < curso.perguntas[i].opcoes.length);
+  return ok ? g : null;
+}
+
+// Limite de tentativas sem escrita condicional (a API @netlify/blobs 8.x não a oferece).
+// Cada tentativa grava uma chave própria e depois conta as chaves do prefixo. Como a
+// contagem acontece depois da própria gravação, nenhuma tentativa aprovada passa do limite
+// mesmo com requisições em paralelo. Tentativas recusadas também ficam registradas.
+export async function contarTentativa(s, prefixoChave, limite) {
+  const id = `${Date.now()}-${randomBytes(6).toString("hex")}`;
+  await s.setJSON(`${prefixoChave}${id}`, { at: Date.now() });
+  const { blobs } = await s.list({ prefix: prefixoChave });
+  const n = blobs.length;
+  return { ok: n <= limite, n };
+}
+
 export const prefixo = () => CFG.prefixo || "WCE";
 
 export function assinaturaKiwifyOk(rawBody, assinatura) {
@@ -74,15 +100,11 @@ export const json = (obj, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-export async function somaStats(cursoId, campo) {
-  const s = store();
-  for (let i = 0; i < 5; i++) {
-    const cur = await s.getWithMetadata("stats", { type: "json" });
-    const d = (cur && cur.data) || { total: 0, cursos: {} };
-    d.cursos[cursoId] = d.cursos[cursoId] || { emitidos: 0, alunos: 0 };
-    d.cursos[cursoId][campo] = (d.cursos[cursoId][campo] || 0) + 1;
-    if (campo === "emitidos") d.total = (d.total || 0) + 1;
-    const r = await s.setJSON("stats", d, cur ? { onlyIfMatch: cur.etag } : { onlyIfNew: true });
-    if (r && r.modified !== false) return;
-  }
+export async function somaStats(cursoId, campo, s) {
+  const d = (await s.get("stats", { type: "json" })) || { total: 0, cursos: {} };
+  d.cursos = d.cursos || {};
+  d.cursos[cursoId] = d.cursos[cursoId] || { emitidos: 0, alunos: 0 };
+  d.cursos[cursoId][campo] = (d.cursos[cursoId][campo] || 0) + 1;
+  if (campo === "emitidos") d.total = (d.total || 0) + 1;
+  await s.setJSON("stats", d);
 }

@@ -1,8 +1,9 @@
 // Captação: grava o contato no funil (Netlify Blobs, store "leads") e no Brevo (lista do site).
 // Proteções: origem do site, limite por IP, tamanho máximo do corpo, validação e limite de tamanho dos campos.
 // Variáveis no Netlify: BREVO_API_KEY e BREVO_LIST_ID.
-import { getStore } from "@netlify/blobs";
+import { loja } from "../lib/lojas.mjs";
 import { CORS_SITE, EMAIL_RE, limitar, origemValida, texto } from "../lib/seguranca.mjs";
+import { nomeDoErro, protegerErros } from "../lib/erros.mjs";
 
 const json = (status, body) =>
   new Response(JSON.stringify(body), {
@@ -10,7 +11,7 @@ const json = (status, body) =>
     headers: { "content-type": "application/json", "cache-control": "no-store", ...CORS_SITE },
   });
 
-export default async (req) => {
+const tratar = async (req, context) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_SITE });
   if (req.method !== "POST") return json(405, { erro: "método não permitido" });
   if (!origemValida(req)) return json(403, { erro: "origem não permitida" });
@@ -19,7 +20,7 @@ export default async (req) => {
   if (tamanho > 10000) return json(413, { erro: "conteúdo muito grande" });
 
   // No máximo 15 envios por hora por IP
-  if (!(await limitar(req, "lead", 15, 3600))) {
+  if (!(await limitar(req, "lead", 15, 3600, context))) {
     return json(429, { erro: "muitas tentativas. Tente de novo mais tarde." });
   }
 
@@ -52,7 +53,7 @@ export default async (req) => {
   // Funil: guarda o lead no armazenamento próprio, mesmo que o Brevo falhe.
   try {
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    await getStore({ name: "leads", consistency: "strong" }).setJSON(id, {
+    await loja("leads", context).setJSON(id, {
       id,
       criado_em: new Date().toISOString(),
       nome,
@@ -65,7 +66,7 @@ export default async (req) => {
       etapa: "novo",
     });
   } catch (e) {
-    console.log("lead: falha ao gravar no funil", e && e.message);
+    console.log("lead: falha ao gravar no funil", nomeDoErro(e));
   }
 
   const r = await fetch("https://api.brevo.com/v3/contacts", {
@@ -96,5 +97,7 @@ export default async (req) => {
   if (r.status === 201 || r.status === 204) return json(200, { ok: true });
   return json(502, { erro: "falha ao salvar no Brevo", status: r.status });
 };
+
+export default protegerErros("lead", tratar, CORS_SITE);
 
 export const config = { path: "/api/lead" };

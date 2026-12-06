@@ -1,11 +1,10 @@
 // Verificação de históricos emitidos.
 // POST (equipe ou acesso temporário): registra a emissão com o código.
 // GET ?codigo=XXXX (público): confirma se o código existe e devolve os dados básicos.
-import { getStore } from "@netlify/blobs";
+import { loja } from "../lib/lojas.mjs";
 import { CORS_SITE, limitar, origemValida, texto } from "../lib/seguranca.mjs";
-import { sessaoTemp } from "../lib/acesso-temp.mjs";
 
-const PERFIS = ["admin", "secretaria", "coordenacao"];
+const PERFIS = ["admin", "secretaria"];
 const CODIGO_RE = /^[A-Z0-9]{8,24}$/;
 
 const json = (status, corpo) =>
@@ -16,10 +15,10 @@ const json = (status, corpo) =>
 
 export default async (req, context) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_SITE });
-  const store = getStore({ name: "emissoes", consistency: "strong" });
+  const store = loja("emissoes", context);
 
   if (req.method === "GET") {
-    if (!(await limitar(req, "verificar", 60, 3600))) return json(429, { erro: "muitas consultas. Aguarde." });
+    if (!(await limitar(req, "verificar", 60, 3600, context))) return json(429, { erro: "muitas consultas. Aguarde." });
     const codigo = String(new URL(req.url).searchParams.get("codigo") || "").toUpperCase();
     if (!CODIGO_RE.test(codigo)) return json(400, { erro: "código inválido" });
     const reg = await store.get(codigo, { type: "json" });
@@ -32,7 +31,7 @@ export default async (req, context) => {
 
   let usuario = context.clientContext && context.clientContext.user;
   const perfis = (usuario && usuario.app_metadata && usuario.app_metadata.roles) || [];
-  const autorizado = (usuario && perfis.some((p) => PERFIS.includes(p))) || sessaoTemp(req);
+  const autorizado = !!(usuario && perfis.some((p) => PERFIS.includes(p)));
   if (!autorizado) return json(401, { erro: "não autorizado" });
 
   let corpo;

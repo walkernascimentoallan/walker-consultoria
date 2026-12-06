@@ -1,11 +1,11 @@
-import { getStore } from "@netlify/blobs";
+import { loja } from "../lib/lojas.mjs";
 import { limitar } from "../lib/seguranca.mjs";
 
-export default async (req) => {
-  const store = getStore("contador");
+export default async (req, context) => {
+  const store = loja("contador", context, {});
   const url = new URL(req.url);
   let n = Number(await store.get("visitas")) || 0;
-  if (url.searchParams.get("inc") === "1" && req.method === "POST" && (await limitar(req, "visita", 60, 3600))) {
+  if (url.searchParams.get("inc") === "1" && req.method === "POST" && (await limitar(req, "visita", 60, 3600, context))) {
     n += 1;
     await store.set("visitas", String(n));
   }
