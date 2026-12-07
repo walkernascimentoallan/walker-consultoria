@@ -156,12 +156,8 @@ export default async (req, context) => {
   if (req.method === "GET") {
     const url = new URL(req.url);
     if (url.searchParams.get("acao") === "backup") {
-      if (!perfis.includes("admin")) return json(403, { erro: "somente administradores" });
-      const b = getStore({ name: "backups", consistency: "strong" });
-      const { blobs } = await b.list();
-      if (!blobs.length) return json(404, { erro: "nenhum backup ainda" });
-      const ultimo = blobs.map((x) => x.key).sort().pop();
-      return json(200, { chave: ultimo, backup: await b.get(ultimo, { type: "json" }) });
+      // Contenção: leitura de backup suspensa até existirem cópias cifradas.
+      return json(410, { erro: "suspenso" });
     }
     const col = url.searchParams.get("col");
     if (!col || !["cursos", "alunos", "matriculas", "config"].includes(col)) return json(400, { erro: "coleção inválida" });
