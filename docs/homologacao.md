@@ -120,3 +120,12 @@ Testes em memória usaram o handler real do AVA. A integração entre dois sites
 - Variáveis novas: `BACKUP_CHAVE` (obrigatória para o backup gravar) e `GESTAO_EXCLUSAO_TOTAL` (deve ficar **ausente**; só habilitar durante a operação autorizada).
 - Variáveis a **remover** no Netlify: `ACESSO_TEMPORARIO` e `LEADS_TOKEN`.
 - Gerar a chave: `openssl rand -hex 32`. Guardar fora do repositório.
+
+## 9. Bloco 1 (12/12/2026): contenção incorporada e cópias cifradas
+
+- A branch `portal-aluno-fase1` contém a contenção publicada em produção em 07/12 (`2fa6e0f`).
+- `BACKUP_ATIVO`: só com o valor `sim` a rotina de backup grava e a leitura (`acao=backup`) funciona. Sem a variável, o comportamento é o de produção hoje: tudo suspenso (410). Não cadastrar em produção sem autorização expressa.
+- Com `BACKUP_ATIVO=sim`, cópias novas ficam em `backups/cifrado/diario/<dia>`, cifradas (AES-256-GCM, chave em `BACKUP_CHAVE`), sem sobrescrever. A retenção (30 cópias) atua só nesse prefixo.
+- As 5 cópias antigas sem cifra, na raiz da loja `backups`, não são lidas, listadas pela API nem apagadas.
+- Correções de 08/12: `26405c9` (sessão de acesso temporário sem permissões) não se aplica, porque o acesso temporário foi removido desta branch; `9ebf7ef` (cópias cifradas em `cifrado/diario/`, sem sobrescrever, sem tocar nas antigas) foi reimplementada aqui com testes. Os commits originais não estão no GitHub.
+- Testes do portal: precisam do AVA (`sga-ava`, branch `ava-fase1` ou `api-matriculas`) numa pasta irmã ou em `SGA_AVA_DIR`.
