@@ -39,3 +39,7 @@ test("tela da Gestão: curso livre não emite diploma", () => {
 test("tela da Gestão: link para o painel do Portal do Aluno", () => {
   assert.match(pagina, /href="\/gestao-portal\/"/);
 });
+
+test("tela da Gestão: no celular as tabelas rolam dentro da área (sem estourar a largura da página)", () => {
+  assert.match(pagina, /@media \(max-width:600px\)\{\s*#main table\{display:block;max-width:100%;overflow-x:auto/);
+});
