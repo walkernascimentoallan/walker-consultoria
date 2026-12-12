@@ -53,6 +53,18 @@ table.notas th{background:#f0f4f3;color:var(--pet);font-size:13px}
 .doc-acoes{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
 .doc-acoes button{background:var(--pet);color:#fff;border:0;border-radius:8px;padding:11px 14px;font-size:14px;cursor:pointer}
 .doc-acoes button:disabled{opacity:.6}
+.prova-topo{display:flex;justify-content:space-between;font-size:14px;color:var(--muted);margin-top:16px}
+.prova-tempo{font-weight:700;color:var(--pet)}
+.prova-tempo.alerta{color:var(--err)}
+#prova{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px;margin-top:12px}
+#prova h2{font-size:18px;line-height:1.4;margin:10px 0 14px}
+.prova-alternativas label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:14px;margin:8px 0;font-weight:400;cursor:pointer;font-size:16px}
+.prova-alternativas input{width:auto;margin-top:3px}
+.prova-alternativas label:has(input:checked){border-color:var(--gold);background:#fbf6ea}
+.prova-nav{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.prova-nav button{flex:1;min-width:110px;padding:13px;border-radius:8px;border:1px solid var(--pet2);background:#fff;color:var(--pet2);font-size:15px;cursor:pointer}
+.prova-nav button.enviar{background:var(--pet);color:#fff;border-color:var(--pet)}
+.prova-nav button:disabled{opacity:.5}
 .dados-pessoais dt{font-size:12px;color:var(--muted);margin-top:10px}
 .dados-pessoais dd{margin:2px 0 0;font-weight:600}
 @media (max-width:480px){.cartao{padding:20px}}
@@ -100,12 +112,22 @@ table.notas th{background:#f0f4f3;color:var(--pet);font-size:13px}
     <nav class="abas" role="tablist" aria-label="Seções da área do aluno">
       <button type="button" role="tab" aria-selected="true" data-aba="aba-cursos">Cursos e materiais</button>
       <button type="button" role="tab" aria-selected="false" data-aba="aba-academico">Disciplinas e notas</button>
+      <button type="button" role="tab" aria-selected="false" data-aba="aba-provas">Provas</button>
       <button type="button" role="tab" aria-selected="false" data-aba="aba-documentos">Documentos</button>
       <button type="button" role="tab" aria-selected="false" data-aba="aba-certificados">Certificados</button>
       <button type="button" role="tab" aria-selected="false" data-aba="aba-dados">Meus dados</button>
     </nav>
     <div id="aba-cursos" role="tabpanel"><div id="cursos" class="grade"></div></div>
     <div id="aba-academico" role="tabpanel" class="oculto"><p class="vazio" id="academico-vazio">Carregando…</p><div id="academico"></div></div>
+    <div id="aba-provas" role="tabpanel" class="oculto"><div id="provas-lista"><p class="vazio">Carregando…</p></div>
+      <section id="prova" class="oculto" aria-live="polite">
+        <div class="prova-topo"><span id="prova-progresso"></span><span id="prova-tempo" class="prova-tempo"></span></div>
+        <p id="prova-salvo" class="sub"></p>
+        <h2 id="prova-enunciado"></h2>
+        <div id="prova-alternativas" class="prova-alternativas" role="radiogroup"></div>
+        <div class="prova-nav"><button type="button" id="prova-anterior">Anterior</button><button type="button" id="prova-proxima">Próxima</button><button type="button" id="prova-enviar" class="enviar">Enviar prova</button></div>
+      </section>
+    </div>
     <div id="aba-documentos" role="tabpanel" class="oculto"><p class="sub">Os documentos saem com um código que qualquer pessoa pode conferir em walkerconsultoria.com.br/verificar.</p><div id="documentos"></div></div>
     <div id="aba-certificados" role="tabpanel" class="oculto"><div id="certificados"><p class="vazio">Carregando…</p></div></div>
     <div id="aba-dados" role="tabpanel" class="oculto"><dl class="dados-pessoais" id="dados-pessoais"></dl><p class="sub">Para corrigir nome, e-mail ou CPF, fale com a secretaria.</p></div>
@@ -306,6 +328,7 @@ table.notas th{background:#f0f4f3;color:var(--pet);font-size:13px}
     document.querySelectorAll(".abas button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
     document.querySelectorAll("[role=tabpanel]").forEach((p) => p.classList.toggle("oculto", p.id !== b.dataset.aba));
     if (b.dataset.aba === "aba-certificados") carregarCertificados();
+    if (b.dataset.aba === "aba-provas") carregarProvas();
   }));
 
   async function carregarAcademico() {
@@ -364,6 +387,102 @@ table.notas th{background:#f0f4f3;color:var(--pet);font-size:13px}
       el("p", { className: "sub", textContent: "Nº " + c.numero + " · emitido em " + fmtData(c.emitidoEm) + (c.cargaHoraria ? " · " + c.cargaHoraria + " h" : "") }),
       el("a", { href: c.verificar, target: "_blank", rel: "noopener", textContent: "Conferir autenticidade" }))));
   }
+
+
+  // ---------- Provas ----------
+  let provaAtual = null, provaIndice = 0, provaTimer = null;
+  const provaChave = () => ({ matricula: provaAtual.matricula, disciplina: provaAtual.disciplina, provaId: provaAtual.prova.provaId });
+
+  async function carregarProvas() {
+    const r = await api("/api/portal/provas");
+    const alvo = $("provas-lista");
+    if (!r.ok) return alvo.replaceChildren(el("p", { className: "vazio", textContent: r.status === 404 ? "Sem cadastro acadêmico." : "Não foi possível carregar as provas." }));
+    if (!r.corpo.provas.length) return alvo.replaceChildren(el("p", { className: "vazio", textContent: "Nenhuma prova disponível no momento." }));
+    alvo.replaceChildren(...r.corpo.provas.map((p) => {
+      const restam = p.tentativasMax - p.tentativasUsadas;
+      const b = el("button", { type: "button", textContent: p.emAndamento ? "Continuar prova" : "Iniciar prova" });
+      b.disabled = !p.emAndamento && restam <= 0;
+      b.addEventListener("click", () => abrirProva(p, b));
+      return el("section", { className: "curso" }, el("h2", { textContent: p.nome }),
+        el("p", { className: "sub", textContent: p.curso + " · " + p.questoes + " questões · " + p.minutos + " min · tentativas: " + p.tentativasUsadas + " de " + p.tentativasMax +
+          (p.melhorNota !== null ? " · melhor nota: " + fmtNota(p.melhorNota) + " de " + p.notaMaxima : "") }),
+        el("div", { className: "doc-acoes" }, b));
+    }));
+  }
+
+  async function abrirProva(p, botao) {
+    botao.disabled = true;
+    const r = await api("/api/portal/provas", { method: "POST", body: JSON.stringify({ acao: "iniciar", matricula: p.matricula, disciplina: p.disciplina }) });
+    botao.disabled = false;
+    if (!r.ok) return aviso($("aviso-painel"), r.corpo.erro || "Não foi possível iniciar.", "erro");
+    provaAtual = { matricula: p.matricula, disciplina: p.disciplina, prova: r.corpo.prova };
+    provaIndice = 0;
+    $("provas-lista").classList.add("oculto");
+    $("prova").classList.remove("oculto");
+    document.querySelector(".abas").classList.add("oculto");
+    if (r.corpo.retomada) $("prova-salvo").textContent = "Prova retomada com as respostas já salvas.";
+    clearInterval(provaTimer);
+    provaTimer = setInterval(atualizarTempo, 1000);
+    atualizarTempo();
+    mostrarQuestao();
+  }
+
+  function atualizarTempo() {
+    if (!provaAtual) return;
+    const resta = Math.max(0, Date.parse(provaAtual.prova.expiraEm) - Date.now());
+    const m = Math.floor(resta / 60000), s = Math.floor((resta % 60000) / 1000);
+    $("prova-tempo").textContent = "Tempo: " + m + ":" + String(s).padStart(2, "0");
+    $("prova-tempo").classList.toggle("alerta", resta < 5 * 60000);
+    if (resta === 0) enviarProva(true);
+  }
+
+  function mostrarQuestao() {
+    const qs = provaAtual.prova.questoes, q = qs[provaIndice];
+    $("prova-progresso").textContent = "Questão " + (provaIndice + 1) + " de " + qs.length + " · respondidas: " + Object.keys(provaAtual.prova.respostas).length;
+    $("prova-enunciado").textContent = q.enunciado;
+    $("prova-alternativas").replaceChildren(...q.alternativas.map((a) => {
+      const input = el("input", { type: "radio", name: "alt", value: a.chave, checked: provaAtual.prova.respostas[q.id] === a.chave });
+      input.addEventListener("change", () => salvarResposta(q.id, a.chave));
+      return el("label", {}, input, el("span", { textContent: a.chave + ") " + a.texto }));
+    }));
+    $("prova-anterior").disabled = provaIndice === 0;
+    $("prova-proxima").disabled = provaIndice === qs.length - 1;
+  }
+
+  async function salvarResposta(questao, resposta) {
+    provaAtual.prova.respostas[questao] = resposta;
+    $("prova-salvo").textContent = "Salvando…";
+    const r = await api("/api/portal/provas", { method: "POST", body: JSON.stringify({ acao: "responder", ...provaChave(), questao, resposta }) });
+    if (r.ok) { $("prova-salvo").textContent = "Resposta salva."; mostrarQuestao(); }
+    else if (r.status === 409) mostrarResultado(r.corpo.resultado, "Tempo esgotado. A prova foi encerrada com as respostas salvas.");
+    else $("prova-salvo").textContent = "Sem conexão: a resposta será salva quando você escolher de novo. Se sair, a prova continua de onde parou.";
+  }
+
+  async function enviarProva(automatico) {
+    if (!provaAtual) return;
+    if (!automatico) {
+      const faltam = provaAtual.prova.questoes.length - Object.keys(provaAtual.prova.respostas).length;
+      if (faltam > 0 && !confirm("Ainda faltam " + faltam + " questões. Enviar mesmo assim?")) return;
+    }
+    clearInterval(provaTimer);
+    const r = await api("/api/portal/provas", { method: "POST", body: JSON.stringify({ acao: "enviar", ...provaChave() }) });
+    if (!r.ok) { provaTimer = setInterval(atualizarTempo, 1000); return aviso($("aviso-painel"), "Não foi possível enviar. Tente de novo: suas respostas estão salvas.", "erro"); }
+    mostrarResultado(r.corpo.resultado, r.corpo.motivo === "tempo esgotado" ? "Tempo esgotado." : "Prova enviada.");
+  }
+
+  function mostrarResultado(res, titulo) {
+    clearInterval(provaTimer);
+    provaAtual = null;
+    $("prova").classList.add("oculto");
+    document.querySelector(".abas").classList.remove("oculto");
+    $("provas-lista").classList.remove("oculto");
+    aviso($("aviso-painel"), titulo + (res ? " Acertos: " + res.acertos + " de " + res.total + ". Nota: " + fmtNota(res.nota) + "." : ""), "ok");
+    carregarProvas();
+  }
+
+  $("prova-anterior").addEventListener("click", () => { provaIndice -= 1; mostrarQuestao(); });
+  $("prova-proxima").addEventListener("click", () => { provaIndice += 1; mostrarQuestao(); });
+  $("prova-enviar").addEventListener("click", () => enviarProva(false));
 
   const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   async function emitirDocumento(tipo, matricula, botao) {

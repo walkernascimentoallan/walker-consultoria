@@ -1,0 +1,7 @@
+{
+  "_nota": "Cópia sincronizada do repositório sga-ava (fonte única das regras). Não edite aqui: altere no sga-ava e rode scripts/sincronizar-sga-ava.mjs. O teste tests/http/sga-ava-sincronia.test.mjs falha se a cópia divergir.",
+  "repositorio": "walkernascimentoallan/sga-ava",
+  "branch": "ava-fase1",
+  "commit": "4b32292",
+  "arquivos": { "prova.mjs": { "origem": "src/prova.mjs", "sha256": "b2f57845e11d023ca1d53f586d75a0aeac3c30e24c2ce6ceebeb369f76cc9b27" } }
+}

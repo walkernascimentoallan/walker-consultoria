@@ -175,3 +175,11 @@ Sem `PORTAL_SEGREDO`, as rotas do portal respondem 503. Sem `BREVO_API_KEY` ou `
 - **Segurança:** CPF não é segredo forte. A segunda etapa, o código enviado ao e-mail, é que protege a conta. Se alguém souber o e-mail e o CPF, recebe o código no e-mail do próprio aluno.
 - **Revisão de LGPD:** o texto da política de privacidade ainda precisa ser atualizado para citar o portal. Precisa de parecer jurídico.
 - **Revisão visual:** a página não foi vista no navegador nem no celular.
+
+## Provas (Bloco 4, branch `portal-provas`)
+
+- Regras de sorteio e correção vêm do sga-ava (`src/prova.mjs`), copiadas para `netlify/lib/sga-ava/` com registro de origem e hash em `ORIGEM.json`. Para atualizar: `SGA_AVA_DIR=<pasta do sga-ava> node scripts/sincronizar-sga-ava.mjs`. O teste de sincronia falha se a cópia for editada à mão ou se o sga-ava mudar sem nova sincronização.
+- Banco de questões e configuração: `PUT /api/portal/admin/questoes?curso=&disciplina=` com `Authorization: Bearer $PORTAL_ADMIN_SEGREDO`. `GET` na mesma rota mostra o resumo por dificuldade e se a prova está pronta.
+- Padrão: 10 questões (4 fáceis, 4 intermediárias, 2 difíceis), 60 minutos, 3 tentativas, nota máxima 6. Configurável por disciplina.
+- Aluno: `GET /api/portal/provas` lista as provas das disciplinas em curso; `POST` com `acao` = `iniciar`, `responder` ou `enviar`. O gabarito não sai do servidor. O tempo é o do servidor. Retomar não gasta tentativa. Envio idempotente.
+- A nota da prova fica na loja `provas`. A nota final da disciplina continua sendo lançada na Gestão (prova 6 + simulação 4).
