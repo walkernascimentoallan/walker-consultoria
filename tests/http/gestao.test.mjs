@@ -239,7 +239,12 @@ test("backup com chave: cópia cifrada, abre só com a chave certa e detecta adu
   const estado = desempacotar(pacote, chaveDe(CHAVE_HEX));
   assert.equal(Object.keys(estado.alunos).length, 1);
   assert.throws(() => desempacotar(pacote, chaveDe("b".repeat(64))), "chave errada");
-  const adulterado = { ...pacote, dados: Buffer.from("x" + pacote.dados.slice(1), "base64").toString("base64") };
+  // Adulteração real: inverte um byte do conteúdo cifrado. (A versão anterior trocava o 1º caractere
+  // por "x"; quando ele já era "x", 1 vez em 64, nada mudava e o teste falhava de forma intermitente.)
+  const bytes = Buffer.from(pacote.dados, "base64");
+  bytes[0] ^= 0xff;
+  const adulterado = { ...pacote, dados: bytes.toString("base64") };
+  assert.notEqual(adulterado.dados, pacote.dados);
   assert.throws(() => desempacotar(adulterado, chaveDe(CHAVE_HEX)), "conteúdo adulterado");
 });
 
