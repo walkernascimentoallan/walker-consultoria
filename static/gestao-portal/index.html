@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Portal do Aluno · Painel da Gestão | Walker Consultoria Educacional</title>
+<link rel="icon" href="/favicon.svg">
+<style>
+:root{--pet:#0e3b3d;--pet2:#17585a;--gold:#c9a24a;--bg:#f4f6f5;--txt:#1d2b2b;--muted:#5f6f6e;--line:#dfe6e5;--err:#9b2c2c;--ok:#1f6b4a}
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:var(--txt)}
+header{background:var(--pet);color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+header b span{color:var(--gold)}
+header nav a,header button{color:#fff;border:1px solid #ffffff66;background:none;border-radius:6px;padding:7px 12px;text-decoration:none;font-size:14px;cursor:pointer;margin-left:6px}
+main{max-width:1100px;margin:0 auto;padding:22px 16px 60px}
+h1{color:var(--pet);font-size:22px;margin:0 0 4px}
+h2{color:var(--pet);font-size:17px;margin:26px 0 10px}
+.sub{color:var(--muted);font-size:14px;margin:0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:16px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px}
+.kpi b{display:block;font-size:24px;color:var(--pet)}
+.kpi span{font-size:12px;color:var(--muted)}
+.kpi.alerta b{color:var(--err)}
+.tabela{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:12px}
+table{width:100%;border-collapse:collapse;font-size:14px;min-width:640px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line)}
+th{background:#f0f4f3;color:var(--pet);font-size:13px}
+.selo{font-size:12px;padding:3px 8px;border-radius:999px;background:#e8f1ef;color:var(--pet)}
+.selo.ruim{background:#f3eaea;color:var(--err)}
+.filtros{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+select,button.acao{padding:8px 10px;border:1px solid #c9d3d2;border-radius:8px;font-size:14px;background:#fff}
+button.acao{cursor:pointer;color:var(--pet2);border-color:var(--pet2)}
+.aviso{min-height:20px;font-size:14px;margin-top:10px}
+.aviso.erro{color:var(--err)}.aviso.ok{color:var(--ok)}
+.vazio{color:var(--muted);font-size:14px;padding:12px}
+</style>
+</head>
+<body>
+<header>
+  <b>WALKER <span>CONSULTORIA</span> · Portal do Aluno</b>
+  <nav><a href="/sistema/">Gestão Acadêmica</a><button id="sair" type="button">Sair</button></nav>
+</header>
+<main>
+  <h1>Matrículas e pagamentos do portal</h1>
+  <p class="sub">Compras da Kiwify, situação de acesso, eventos recebidos e falhas de integração. E-mail e CPF não aparecem aqui.</p>
+  <div class="kpis" id="kpis"></div>
+  <p id="aviso" class="aviso" role="status" aria-live="polite"></p>
+
+  <h2>Falhas de processamento</h2>
+  <div class="tabela"><table><thead><tr><th>Quando</th><th>Curso</th><th>Ação</th><th>Pedido</th><th>Motivo</th><th>Situação</th></tr></thead><tbody id="falhas"></tbody></table></div>
+
+  <h2>Matrículas por compra</h2>
+  <div class="filtros">
+    <label for="filtro-situacao">Situação</label>
+    <select id="filtro-situacao"><option value="">Todas</option><option value="ativa">Ativa</option><option value="bloqueada_reembolso">Bloqueada por reembolso</option><option value="bloqueada_chargeback">Bloqueada por chargeback</option><option value="cancelada">Cancelada</option></select>
+  </div>
+  <div class="tabela"><table><thead><tr><th>Aluno</th><th>RA</th><th>Curso</th><th>Situação</th><th>Pedido</th><th>Desde</th><th>Última mudança</th><th>AVA</th></tr></thead><tbody id="matriculas"></tbody></table></div>
+
+  <h2>Últimos eventos da Kiwify</h2>
+  <div class="tabela"><table><thead><tr><th>Quando</th><th>Curso</th><th>Ação</th><th>Evento</th><th>Status</th><th>Pedido</th></tr></thead><tbody id="eventos"></tbody></table></div>
+</main>
+<script src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, props = {}, ...filhos) => { const e = document.createElement(tag); Object.assign(e, props); e.append(...filhos); return e; };
+  const data = (d) => (d ? new Date(d).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "—");
+  const NOMES = { ativa: "Ativa", bloqueada_reembolso: "Bloqueada (reembolso)", bloqueada_chargeback: "Bloqueada (chargeback)", cancelada: "Cancelada" };
+  const ACOES = { ativar: "Aprovação", bloquear_reembolso: "Reembolso", bloquear_chargeback: "Chargeback", registrar_recusa: "Recusa", cancelar: "Cancelamento", registrar_assinatura_cancelada: "Assinatura cancelada" };
+  const aviso = (t, tipo) => { $("aviso").textContent = t; $("aviso").className = "aviso " + (tipo || ""); };
+
+  async function pedir(metodo, url, corpo) {
+    const u = netlifyIdentity.currentUser();
+    const token = u ? await u.jwt() : "";
+    const r = await fetch(url, { method: metodo, headers: { "content-type": "application/json", ...(token ? { authorization: "Bearer " + token } : {}) }, body: corpo ? JSON.stringify(corpo) : undefined });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.erro || "erro " + r.status);
+    return d;
+  }
+  const linhaVazia = (cols, texto) => el("tr", {}, el("td", { colSpan: cols, className: "vazio", textContent: texto }));
+
+  async function carregar() {
+    try {
+      const [r, f, m, e] = await Promise.all([
+        pedir("GET", "/api/gestao/portal?item=resumo"),
+        pedir("GET", "/api/gestao/portal?item=falhas"),
+        pedir("GET", "/api/gestao/portal?item=matriculas" + ($("filtro-situacao").value ? "&situacao=" + encodeURIComponent($("filtro-situacao").value) : "")),
+        pedir("GET", "/api/gestao/portal?item=eventos"),
+      ]);
+      const kpi = (valor, rotulo, alerta) => el("div", { className: "kpi" + (alerta ? " alerta" : "") }, el("b", { textContent: String(valor) }), el("span", { textContent: rotulo }));
+      $("kpis").replaceChildren(
+        kpi(r.matriculas, "matrículas por compra"),
+        kpi(r.porSituacao.ativa || 0, "com acesso liberado"),
+        kpi((r.porSituacao.bloqueada_reembolso || 0) + (r.porSituacao.bloqueada_chargeback || 0), "bloqueadas"),
+        kpi(r.eventos30dias, "eventos nos últimos 30 dias"),
+        kpi(r.falhasPendentes, "falhas pendentes", r.falhasPendentes > 0));
+      $("falhas").replaceChildren(...(f.falhas.length ? f.falhas.map((x) => el("tr", {},
+        el("td", { textContent: data(x.em) }), el("td", { textContent: x.curso }), el("td", { textContent: ACOES[x.acao] || x.acao }),
+        el("td", { textContent: x.pedido }), el("td", { textContent: x.motivo }),
+        el("td", {}, el("span", { className: "selo" + (x.resolvida ? "" : " ruim"), textContent: x.resolvida ? "Resolvida" : "Pendente" })))) : [linhaVazia(6, "Nenhuma falha registrada.")]));
+      $("matriculas").replaceChildren(...(m.matriculas.length ? m.matriculas.map((x) => {
+        const botao = el("button", { type: "button", className: "acao", textContent: "Reenviar" });
+        botao.addEventListener("click", () => reenviar(x.id, botao));
+        return el("tr", {}, el("td", { textContent: x.nome || "—" }), el("td", { textContent: x.ra || "—" }), el("td", { textContent: x.titulo }),
+          el("td", {}, el("span", { className: "selo" + (x.situacao === "ativa" ? "" : " ruim"), textContent: NOMES[x.situacao] || x.situacao })),
+          el("td", { textContent: x.pedido }), el("td", { textContent: data(x.adquiridoEm) }), el("td", { textContent: data(x.ultimaMudanca) }), el("td", {}, botao));
+      }) : [linhaVazia(8, "Nenhuma matrícula por compra.")]));
+      $("eventos").replaceChildren(...(e.eventos.length ? e.eventos.map((x) => el("tr", {},
+        el("td", { textContent: data(x.em) }), el("td", { textContent: x.curso }), el("td", { textContent: ACOES[x.acao] || x.acao }),
+        el("td", { textContent: x.evento || "—" }), el("td", { textContent: x.status || "—" }), el("td", { textContent: x.pedido }))) : [linhaVazia(6, "Nenhum evento recebido.")]));
+    } catch (err) {
+      aviso(err.message === "sem permissão" ? "Sua conta não tem permissão para este painel." : "Não foi possível carregar o painel: " + err.message, "erro");
+    }
+  }
+
+  async function reenviar(id, botao) {
+    botao.disabled = true;
+    try {
+      const r = await pedir("POST", "/api/gestao/portal", { acao: "reenviar-ava", id });
+      aviso("Situação reenviada ao AVA: " + (NOMES[r.situacao] || r.situacao) + ".", "ok");
+    } catch (err) {
+      aviso(err.message === "sem permissão" ? "Só administradores reenviam ao AVA." : "Reenvio não confirmado: " + err.message, "erro");
+    } finally { botao.disabled = false; }
+  }
+
+  $("filtro-situacao").addEventListener("change", carregar);
+  $("sair").addEventListener("click", () => { netlifyIdentity.logout(); location.href = "/acesso/"; });
+  netlifyIdentity.on("init", (u) => { if (!u) { location.href = "/acesso/"; return; } carregar(); });
+  netlifyIdentity.init();
+})();
+</script>
+</body>
+</html>

@@ -7,6 +7,8 @@ import { atribuirRa, buscarRaDaIdentidade, lojaIdentidades } from "../lib/ra.mjs
 import { garantirPessoa } from "../lib/pessoas.mjs";
 import { getStore } from "@netlify/blobs";
 import { sanitizar } from "../lib/log-seguro.mjs";
+import { registrarFalha } from "../lib/portal-gestao.mjs";
+import { createHash } from "node:crypto";
 import CATALOGO_PORTAL from "../portal/catalogo.json" with { type: "json" };
 
 export default async (req) => {
@@ -47,6 +49,13 @@ export default async (req) => {
       });
     } catch (e) {
       console.error("portal: falha ao processar compra", e.message);
+      // Registro para o painel da Gestão (sem dados pessoais). Pendente até o reenvio da Kiwify dar certo.
+      try {
+        await registrarFalha(armazenamento(), {
+          idEvento: createHash("sha256").update(raw).digest("hex"), curso: cursoPortal.id,
+          acao: classificarEvento(d), pedido: String(d.order_id || ""), motivo: e.message,
+        });
+      } catch (_) { /* o registro da falha nunca impede a resposta 500 */ }
       return json({ ok: false, erro: "portal" }, 500);
     }
   }
