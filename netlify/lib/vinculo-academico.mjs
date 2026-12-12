@@ -32,9 +32,13 @@ export function elegivel(aluno, curso, matriculasDoAluno) {
 
 async function matriculasDoAluno(s, alunoId) {
   const { blobs } = await s.list({ prefix: "matriculas/" });
-  const todas = await Promise.all(blobs.map((b) => s.get(b.key, { type: "json" })));
+  const todas = await Promise.all(blobs.map(async (b) => ({ id: b.key.slice("matriculas/".length), ...(await s.get(b.key, { type: "json" })) })));
   return todas.filter((m) => m && m.alunoId === alunoId);
 }
+
+// Versão do índice. 2 = inclui indice/matriculas/<alunoId> (lista de matrículas de disciplina do aluno),
+// usado pelo Portal do Aluno para não ler todas as matrículas a cada acesso.
+export const VERSAO_INDICE = 2;
 
 // Altera a lista de alunos de um hash com controle de concorrência.
 async function mudarLista(s, chave, fn) {
@@ -62,6 +66,7 @@ export async function recalcularAluno(s, alunoId) {
       if (anterior.hash) await mudarLista(s, `indice/hash/${anterior.hash}`, (ids) => ids.filter((x) => x !== alunoId));
       await s.delete(`indice/aluno/${alunoId}`);
     }
+    await s.delete(`indice/matriculas/${alunoId}`);
     return;
   }
   const hash = hashDoAluno(aluno);
@@ -74,6 +79,7 @@ export async function recalcularAluno(s, alunoId) {
   }
   if (hash) await mudarLista(s, `indice/hash/${hash}`, (ids) => (ids.includes(alunoId) ? ids : [...ids, alunoId]));
   await s.setJSON(`indice/aluno/${alunoId}`, { hash, elegivel: eleg });
+  await s.setJSON(`indice/matriculas/${alunoId}`, { ids: mats.map((m) => m.id) });
 }
 
 export async function removerAluno(s, alunoId) {
@@ -89,7 +95,7 @@ export async function reconstruirIndice(s) {
   return { alunos: alunos.blobs.length };
 }
 
-export const marcarIndicePronto = (s, agora = new Date().toISOString()) => s.setJSON("indice/pronto", { em: agora });
+export const marcarIndicePronto = (s, agora = new Date().toISOString()) => s.setJSON("indice/pronto", { em: agora, versao: VERSAO_INDICE });
 
 // Este hash tem vínculo de graduação ativo?
 export async function temVinculoGraduacao(s, hash) {

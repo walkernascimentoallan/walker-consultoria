@@ -24,7 +24,7 @@ export default async (req) => {
       return json({ ok: true, certificados: await certificadosDoRa(sistema, lojaCertificados(), s.ra) });
     }
     if (item) return json({ ok: false, erro: "item inválido" }, 400);
-    const dados = await dadosAcademicos(sistema, s.ra);
+    const dados = await dadosAcademicos(sistema, s.ra, s.alunoHash);
     if (!dados) return json({ ok: false, erro: MSG[404] }, 404);
     return json({ ok: true, ...dados });
   }
@@ -34,7 +34,7 @@ export default async (req) => {
   if (!(await limitarChave("portal-documento", s.ra, 20, 3600))) return json({ ok: false, erro: "muitas emissões. Tente mais tarde." }, 429);
   let corpo;
   try { corpo = await req.json(); } catch { return json({ ok: false, erro: "dados inválidos" }, 400); }
-  const dados = await dadosAcademicos(sistema, s.ra);
+  const dados = await dadosAcademicos(sistema, s.ra, s.alunoHash);
   if (!dados) return json({ ok: false, erro: MSG[404] }, 404);
   const r = await emitirDocumento({
     dados, tipo: String(corpo.documento || ""), matriculaId: String(corpo.matricula || ""), emissoes: lojaEmissoes(),

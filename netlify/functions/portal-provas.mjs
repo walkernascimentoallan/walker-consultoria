@@ -15,7 +15,7 @@ export default async (req) => {
   if (req.method !== "GET" && req.method !== "POST") return json({ ok: false }, 405);
   const s = await sessaoComRa(req);
   if (s.erro) return json({ ok: false, erro: MSG[s.erro] }, s.erro);
-  const academico = await dadosAcademicos(lojaSistema(), s.ra);
+  const academico = await dadosAcademicos(lojaSistema(), s.ra, s.alunoHash);
   if (!academico) return json({ ok: false, erro: MSG[404] }, 404);
   const provas = lojaProvas();
 

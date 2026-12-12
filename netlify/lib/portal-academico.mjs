@@ -34,13 +34,39 @@ async function listarJson(s, prefixo) {
 
 const numeroOuNulo = (v) => (v === null || v === undefined || v === "" || Number.isNaN(Number(v)) ? null : Number(v));
 
+async function lerIds(s, prefixo, ids) {
+  const itens = await Promise.all(ids.map(async (id) => ({ id, ...(await s.get(`${prefixo}${id}`, { type: "json" })) })));
+  return itens.filter((x) => Object.keys(x).length > 1);
+}
+
+// Alunos (matrículas de curso) e matrículas de disciplina de um RA.
+// Com o índice da Gestão pronto (versão 2), lê só os registros do aluno. Sem índice, varre tudo
+// (correto, porém mais lento). Toda entrada do índice é conferida com o registro real.
+async function registrosDoRa(s, ra, alunoHash) {
+  const pronto = await s.get("indice/pronto", { type: "json" });
+  if (pronto && pronto.versao >= 2 && alunoHash) {
+    const lista = await s.get(`indice/hash/${alunoHash}`, { type: "json" });
+    const alunos = (await lerIds(s, "alunos/", (lista && lista.alunoIds) || [])).filter((a) => (a.pessoaId || a.ra) === ra);
+    const ids = [];
+    for (const a of alunos) {
+      const idx = await s.get(`indice/matriculas/${a.id}`, { type: "json" });
+      ids.push(...((idx && idx.ids) || []));
+    }
+    const matriculas = (await lerIds(s, "matriculas/", [...new Set(ids)])).filter((m) => alunos.some((a) => a.id === m.alunoId));
+    return { alunos, matriculas, indice: true };
+  }
+  const alunos = (await listarJson(s, "alunos/")).filter((a) => (a.pessoaId || a.ra) === ra);
+  const matriculas = (await listarJson(s, "matriculas/")).filter((m) => alunos.some((a) => a.id === m.alunoId));
+  return { alunos, matriculas, indice: false };
+}
+
 // Monta a visão acadêmica completa de um RA a partir da Gestão.
-export async function dadosAcademicos(s, ra) {
+// alunoHash (da sessão) permite usar o índice; sem ele, a leitura é completa.
+export async function dadosAcademicos(s, ra, alunoHash = null) {
   if (!raValido(ra)) return null;
   const pessoa = await s.get(`pessoas/${ra}`, { type: "json" });
-  const alunos = (await listarJson(s, "alunos/")).filter((a) => (a.pessoaId || a.ra) === ra);
+  const { alunos, matriculas: todasDisc } = await registrosDoRa(s, ra, alunoHash);
   if (!pessoa && !alunos.length) return null;
-  const todasDisc = (await listarJson(s, "matriculas/")).filter((m) => m.ra === ra || alunos.some((a) => a.id === m.alunoId));
   const cursosCache = {};
   const curso = async (id) => (id in cursosCache ? cursosCache[id] : (cursosCache[id] = id ? await s.get(`cursos/${id}`, { type: "json" }) : null));
 

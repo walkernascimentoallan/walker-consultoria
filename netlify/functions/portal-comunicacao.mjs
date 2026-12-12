@@ -19,7 +19,7 @@ export default async (req) => {
     const item = new URL(req.url).searchParams.get("item") || "comunicados";
     if (item === "comunicados") {
       const compras = s.alunoHash ? await matriculasDo(armazenamento(), s.alunoHash, Object.keys(CATALOGO.cursos)) : [];
-      const academico = s.ra ? await dadosAcademicos(lojaSistema(), s.ra) : null;
+      const academico = s.ra ? await dadosAcademicos(lojaSistema(), s.ra, s.alunoHash) : null;
       return json({ ok: true, comunicados: await comunicadosDoAluno(loja, {
         cursosPortal: compras.filter((m) => m.situacao === "ativa").map((m) => m.cursoId),
         cursosGestao: academico ? academico.matriculas.map((m) => m.curso.id) : [],
