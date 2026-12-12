@@ -39,6 +39,22 @@ button.link{background:none;border:0;color:var(--pet2);text-decoration:underline
 .material a:hover,.material button:hover{background:var(--pet2);color:#fff}
 .vazio{color:var(--muted);font-size:14px;margin:10px 0 0}
 .boas-vindas{margin-top:6px;color:var(--muted)}
+.abas{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0 4px;border-bottom:1px solid var(--line)}
+.abas button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 12px;font-size:15px;color:var(--muted);cursor:pointer}
+.abas button[aria-selected="true"]{color:var(--pet);border-bottom-color:var(--gold);font-weight:700}
+.tabela-wrap{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:12px;margin-top:14px}
+table.notas{width:100%;border-collapse:collapse;font-size:14px;min-width:520px}
+table.notas th,table.notas td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+table.notas th{background:#f0f4f3;color:var(--pet);font-size:13px}
+.resumo-acad{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:14px}
+.resumo-acad div{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px}
+.resumo-acad b{display:block;font-size:20px;color:var(--pet)}
+.resumo-acad span{font-size:12px;color:var(--muted)}
+.doc-acoes{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.doc-acoes button{background:var(--pet);color:#fff;border:0;border-radius:8px;padding:11px 14px;font-size:14px;cursor:pointer}
+.doc-acoes button:disabled{opacity:.6}
+.dados-pessoais dt{font-size:12px;color:var(--muted);margin-top:10px}
+.dados-pessoais dd{margin:2px 0 0;font-weight:600}
 @media (max-width:480px){.cartao{padding:20px}}
 </style>
 </head>
@@ -81,7 +97,18 @@ button.link{background:none;border:0;color:var(--pet2);text-decoration:underline
   <section id="painel" class="oculto">
     <h1 id="saudacao">Seus cursos</h1>
     <p class="boas-vindas" id="resumo"></p>
-    <div id="cursos" class="grade"></div>
+    <nav class="abas" role="tablist" aria-label="Seções da área do aluno">
+      <button type="button" role="tab" aria-selected="true" data-aba="aba-cursos">Cursos e materiais</button>
+      <button type="button" role="tab" aria-selected="false" data-aba="aba-academico">Disciplinas e notas</button>
+      <button type="button" role="tab" aria-selected="false" data-aba="aba-documentos">Documentos</button>
+      <button type="button" role="tab" aria-selected="false" data-aba="aba-certificados">Certificados</button>
+      <button type="button" role="tab" aria-selected="false" data-aba="aba-dados">Meus dados</button>
+    </nav>
+    <div id="aba-cursos" role="tabpanel"><div id="cursos" class="grade"></div></div>
+    <div id="aba-academico" role="tabpanel" class="oculto"><p class="vazio" id="academico-vazio">Carregando…</p><div id="academico"></div></div>
+    <div id="aba-documentos" role="tabpanel" class="oculto"><p class="sub">Os documentos saem com um código que qualquer pessoa pode conferir em walkerconsultoria.com.br/verificar.</p><div id="documentos"></div></div>
+    <div id="aba-certificados" role="tabpanel" class="oculto"><div id="certificados"><p class="vazio">Carregando…</p></div></div>
+    <div id="aba-dados" role="tabpanel" class="oculto"><dl class="dados-pessoais" id="dados-pessoais"></dl><p class="sub">Para corrigir nome, e-mail ou CPF, fale com a secretaria.</p></div>
     <p id="aviso-painel" class="aviso" role="status" aria-live="polite"></p>
   </section>
 </main>
@@ -265,6 +292,111 @@ button.link{background:none;border:0;color:var(--pet2);text-decoration:underline
     $("resumo").textContent = liberados + (liberados === 1 ? " curso liberado" : " cursos liberados");
     const grade = $("cursos");
     grade.replaceChildren(...r.corpo.cursos.map(cartaoCurso));
+    carregarAcademico();
+  }
+
+
+  // ---------- Dados acadêmicos (Gestão Acadêmica) ----------
+  const el = (tag, props = {}, ...filhos) => { const e = document.createElement(tag); Object.assign(e, props); e.append(...filhos); return e; };
+  const fmtNota = (n) => (n === null || n === undefined ? "—" : Number(n).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
+  const fmtData = (d) => (d ? new Date(d.length === 10 ? d + "T12:00:00" : d).toLocaleDateString("pt-BR") : "—");
+  let academicoCache = null;
+
+  document.querySelectorAll(".abas button").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll(".abas button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+    document.querySelectorAll("[role=tabpanel]").forEach((p) => p.classList.toggle("oculto", p.id !== b.dataset.aba));
+    if (b.dataset.aba === "aba-certificados") carregarCertificados();
+  }));
+
+  async function carregarAcademico() {
+    const r = await api("/api/portal/academico");
+    if (r.status === 404) {
+      $("academico-vazio").textContent = "Você ainda não tem cadastro acadêmico. Disciplinas e notas aparecem aqui quando a secretaria registrar a sua matrícula.";
+      $("documentos").replaceChildren(el("p", { className: "vazio", textContent: "Sem matrícula acadêmica para emitir documentos." }));
+      $("dados-pessoais").replaceChildren(el("dt", { textContent: "RA" }), el("dd", { textContent: "—" }));
+      return;
+    }
+    if (!r.ok) { $("academico-vazio").textContent = "Não foi possível carregar os dados acadêmicos agora."; return; }
+    academicoCache = r.corpo;
+    $("academico-vazio").classList.add("oculto");
+    const blocos = r.corpo.matriculas.map((m) => {
+      const resumo = el("div", { className: "resumo-acad" },
+        el("div", {}, el("b", { textContent: m.resumo.concluidas + "/" + m.resumo.disciplinas }), el("span", { textContent: "disciplinas concluídas" })),
+        el("div", {}, el("b", { textContent: m.resumo.cargaHorariaConcluida + " h" }), el("span", { textContent: "de " + m.resumo.cargaHorariaTotal + " h" })),
+        el("div", {}, el("b", { textContent: fmtNota(m.resumo.media) }), el("span", { textContent: "média das notas" })),
+        el("div", {}, el("b", { textContent: m.situacao }), el("span", { textContent: "situação da matrícula" })));
+      const linhas = m.disciplinas.map((d) => el("tr", {},
+        el("td", { textContent: d.nome }), el("td", { textContent: d.cargaHoraria ? d.cargaHoraria + " h" : "—" }),
+        el("td", { textContent: d.periodoLetivo || "—" }), el("td", { textContent: d.situacao }), el("td", { textContent: fmtNota(d.nota) })));
+      const tabela = el("div", { className: "tabela-wrap" }, el("table", { className: "notas" },
+        el("thead", {}, el("tr", {}, ...["Disciplina", "Carga horária", "Período", "Situação", "Nota"].map((t) => el("th", { scope: "col", textContent: t })))),
+        el("tbody", {}, ...linhas)));
+      return el("section", { className: "curso" }, el("h2", { textContent: m.curso.nome }),
+        el("p", { className: "sub", textContent: "Matrícula " + (m.codigo || "—") + " · ingresso em " + fmtData(m.dataIngresso) + (m.periodo ? " · " + m.periodo + "º período" : "") }),
+        resumo, tabela);
+    });
+    $("academico").replaceChildren(...blocos);
+    $("documentos").replaceChildren(...r.corpo.matriculas.map((m) => {
+      const acoes = el("div", { className: "doc-acoes" });
+      const bHist = el("button", { type: "button", textContent: "Histórico acadêmico" });
+      bHist.addEventListener("click", () => emitirDocumento("historico", m.id, bHist));
+      acoes.append(bHist);
+      const bDecl = el("button", { type: "button", textContent: "Declaração de matrícula" });
+      if (m.situacao !== "Ativo") { bDecl.disabled = true; bDecl.title = "Disponível só para matrícula ativa"; }
+      bDecl.addEventListener("click", () => emitirDocumento("declaracao", m.id, bDecl));
+      acoes.append(bDecl);
+      return el("section", { className: "curso" }, el("h2", { textContent: m.curso.nome }), acoes);
+    }));
+    const p = r.corpo.pessoa;
+    $("dados-pessoais").replaceChildren(...[["Nome", p.nome], ["RA", p.ra], ["E-mail", p.email], ["CPF", p.cpf]]
+      .flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v || "—" })]));
+  }
+
+  let certificadosCarregados = false;
+  async function carregarCertificados() {
+    if (certificadosCarregados) return;
+    const r = await api("/api/portal/academico?item=certificados");
+    certificadosCarregados = r.ok;
+    const lista = (r.ok && r.corpo.certificados) || [];
+    if (!lista.length) return $("certificados").replaceChildren(el("p", { className: "vazio", textContent: r.status === 404 ? "Sem cadastro acadêmico." : "Nenhum certificado emitido ainda." }));
+    $("certificados").replaceChildren(...lista.map((c) => el("section", { className: "curso" },
+      el("h2", { textContent: c.curso }),
+      el("p", { className: "sub", textContent: "Nº " + c.numero + " · emitido em " + fmtData(c.emitidoEm) + (c.cargaHoraria ? " · " + c.cargaHoraria + " h" : "") }),
+      el("a", { href: c.verificar, target: "_blank", rel: "noopener", textContent: "Conferir autenticidade" }))));
+  }
+
+  const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  async function emitirDocumento(tipo, matricula, botao) {
+    const janela = window.open("", "_blank");
+    botao.disabled = true;
+    try {
+      const r = await api("/api/portal/academico", { method: "POST", body: JSON.stringify({ documento: tipo, matricula }) });
+      if (!r.ok) { if (janela) janela.close(); return aviso($("aviso-painel"), r.corpo.erro || "Não foi possível emitir agora.", "erro"); }
+      const d = r.corpo;
+      const m = d.matricula;
+      const titulo = tipo === "historico" ? "Histórico acadêmico" : "Declaração de matrícula";
+      let corpo = "";
+      if (tipo === "historico") {
+        corpo = "<table><thead><tr><th>Disciplina</th><th>CH</th><th>Período</th><th>Situação</th><th>Nota</th></tr></thead><tbody>" +
+          m.disciplinas.map((x) => "<tr><td>" + esc(x.nome) + "</td><td>" + esc(x.cargaHoraria ?? "—") + "</td><td>" + esc(x.periodoLetivo ?? "—") + "</td><td>" + esc(x.situacao) + "</td><td>" + esc(fmtNota(x.nota)) + "</td></tr>").join("") +
+          "</tbody></table><p>Carga horária concluída: " + esc(m.resumo.cargaHorariaConcluida) + " h de " + esc(m.resumo.cargaHorariaTotal) + " h.</p>";
+      } else {
+        corpo = "<p>Declaramos, para os devidos fins, que <b>" + esc(d.aluno.nome) + "</b>, RA " + esc(d.aluno.ra) + ", está regularmente matriculado(a) no curso <b>" +
+          esc(m.curso.nome) + "</b>" + (m.periodo ? ", no " + esc(m.periodo) + "º período" : "") + ", com ingresso em " + esc(fmtData(m.dataIngresso)) + ". Situação: " + esc(m.situacao) + ".</p>";
+      }
+      const html = "<!DOCTYPE html><html lang='pt-BR'><head><meta charset='utf-8'><title>" + titulo + "</title><style>body{font-family:Arial,sans-serif;color:#1d2b2b;max-width:760px;margin:30px auto;padding:0 20px}header{border-bottom:3px solid #c9a24a;margin-bottom:20px}h1{color:#0e3b3d;font-size:20px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{border-bottom:1px solid #dfe6e5;padding:6px;text-align:left}footer{margin-top:30px;font-size:12px;color:#5f6f6e;border-top:1px solid #dfe6e5;padding-top:10px}</style></head><body>" +
+        "<header><p><b>WALKER ACADÊMICA</b> · Walker Consultoria Educacional</p><h1>" + titulo + "</h1></header>" +
+        "<p><b>Aluno(a):</b> " + esc(d.aluno.nome) + " · <b>RA:</b> " + esc(d.aluno.ra) + "<br><b>Curso:</b> " + esc(m.curso.nome) + " · <b>Matrícula:</b> " + esc(m.codigo || "—") + "</p>" + corpo +
+        "<footer>Emitido em " + esc(new Date(d.emitidoEm).toLocaleString("pt-BR")) + ". Código de verificação: <b>" + esc(d.codigo) + "</b>. Confira em walkerconsultoria.com.br/verificar.</footer>" +
+        "<script>window.onload=()=>window.print()<\/script></body></html>";
+      if (janela) { janela.document.open(); janela.document.write(html); janela.document.close(); }
+      aviso($("aviso-painel"), titulo + " emitido. Código " + d.codigo + ".", "ok");
+    } catch (_) {
+      if (janela) janela.close();
+      aviso($("aviso-painel"), "Falha de conexão. Tente novamente.", "erro");
+    } finally {
+      botao.disabled = tipo === "declaracao" && academicoCache && (academicoCache.matriculas.find((x) => x.id === matricula) || {}).situacao !== "Ativo";
+    }
   }
 
   // Ao abrir a página, reaproveita a sessão se ela ainda existir
