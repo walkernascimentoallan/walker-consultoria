@@ -187,7 +187,7 @@ button.acao{cursor:pointer;color:var(--pet2);border-color:var(--pet2)}
   // ---------- Banco de questões ----------
   const NIVEL = { facil: "Fácil", intermediaria: "Intermediária", dificil: "Difícil" };
   for (let i = 0; i < 4; i++) {
-    const linha = el("div", {}, el("input", { type: "radio", name: "q-correta", value: String(i), checked: i === 0 }), el("input", { type: "text", id: "q-alt-" + i, placeholder: "Alternativa " + "ABCD"[i] }));
+    const linha = el("div", {}, el("input", { type: "radio", name: "q-correta", value: String(i), checked: i === 0, ariaLabel: "Alternativa " + "ABCD"[i] + " é a correta" }), el("input", { type: "text", id: "q-alt-" + i, placeholder: "Alternativa " + "ABCD"[i], ariaLabel: "Texto da alternativa " + "ABCD"[i] }));
     linha.style.cssText = "display:flex;gap:8px;align-items:center;margin:4px 0"; linha.lastChild.style.cssText = "flex:1;padding:8px";
     $("q-alternativas").append(linha);
   }
