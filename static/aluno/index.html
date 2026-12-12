@@ -70,6 +70,8 @@ table.notas th{background:#f0f4f3;color:var(--pet);font-size:13px}
 .prova-nav button{flex:1;min-width:110px;padding:13px;border-radius:8px;border:1px solid var(--pet2);background:#fff;color:var(--pet2);font-size:15px;cursor:pointer}
 .prova-nav button.enviar{background:var(--pet);color:#fff;border-color:var(--pet)}
 .prova-nav button:disabled{opacity:.5}
+textarea{width:100%;padding:12px;border:1px solid #c9d3d2;border-radius:8px;font:inherit;font-size:16px;resize:vertical}
+.aviso-item{white-space:pre-wrap}
 .dados-pessoais dt{font-size:12px;color:var(--muted);margin-top:10px}
 .dados-pessoais dd{margin:2px 0 0;font-weight:600}
 .sem-rede{background:#fff4e0;color:#7a5200;border-bottom:1px solid #e8c98a;padding:10px 16px;font-size:14px;text-align:center}
@@ -140,6 +142,8 @@ table.notas th{background:#f0f4f3;color:var(--pet);font-size:13px}
       <button type="button" role="tab" aria-selected="false" data-aba="aba-provas">Provas</button>
       <button type="button" role="tab" aria-selected="false" data-aba="aba-documentos">Documentos</button>
       <button type="button" role="tab" aria-selected="false" data-aba="aba-certificados">Certificados</button>
+      <button type="button" role="tab" aria-selected="false" data-aba="aba-avisos">Avisos</button>
+      <button type="button" role="tab" aria-selected="false" data-aba="aba-suporte">Suporte</button>
       <button type="button" role="tab" aria-selected="false" data-aba="aba-dados">Meus dados</button>
     </nav>
     <div id="aba-cursos" role="tabpanel"><div id="cursos" class="grade"></div></div>
@@ -155,6 +159,16 @@ table.notas th{background:#f0f4f3;color:var(--pet);font-size:13px}
     </div>
     <div id="aba-documentos" role="tabpanel" class="oculto"><p class="sub">Os documentos saem com um código que qualquer pessoa pode conferir em walkerconsultoria.com.br/verificar.</p><div id="documentos"></div></div>
     <div id="aba-certificados" role="tabpanel" class="oculto"><div id="certificados"><p class="vazio">Carregando…</p></div></div>
+    <div id="aba-avisos" role="tabpanel" class="oculto"><div id="avisos"><p class="vazio">Carregando…</p></div></div>
+    <div id="aba-suporte" role="tabpanel" class="oculto">
+      <form id="form-suporte" class="curso" novalidate>
+        <h2>Fale com a secretaria</h2>
+        <label for="sup-assunto">Assunto</label><input id="sup-assunto" maxlength="120" required>
+        <label for="sup-mensagem">Mensagem</label><textarea id="sup-mensagem" rows="5" maxlength="3000" required></textarea>
+        <button class="primario" type="submit">Enviar</button>
+      </form>
+      <h2 style="margin-top:22px">Seus chamados</h2><div id="chamados"><p class="vazio">Carregando…</p></div>
+    </div>
     <div id="aba-dados" role="tabpanel" class="oculto"><dl class="dados-pessoais" id="dados-pessoais"></dl><p class="sub">Para corrigir nome, e-mail ou CPF, fale com a secretaria.</p></div>
     <p id="aviso-painel" class="aviso" role="status" aria-live="polite"></p>
   </section>
@@ -354,6 +368,8 @@ table.notas th{background:#f0f4f3;color:var(--pet);font-size:13px}
     document.querySelectorAll("[role=tabpanel]").forEach((p) => p.classList.toggle("oculto", p.id !== b.dataset.aba));
     if (b.dataset.aba === "aba-certificados") carregarCertificados();
     if (b.dataset.aba === "aba-provas") carregarProvas();
+    if (b.dataset.aba === "aba-avisos") carregarAvisos();
+    if (b.dataset.aba === "aba-suporte") carregarChamados();
   }));
 
   async function carregarAcademico() {
@@ -508,6 +524,35 @@ table.notas th{background:#f0f4f3;color:var(--pet);font-size:13px}
   $("prova-anterior").addEventListener("click", () => { provaIndice -= 1; mostrarQuestao(); });
   $("prova-proxima").addEventListener("click", () => { provaIndice += 1; mostrarQuestao(); });
   $("prova-enviar").addEventListener("click", () => enviarProva(false));
+
+
+  // ---------- Avisos e suporte ----------
+  async function carregarAvisos() {
+    const r = await api("/api/portal/comunicacao?item=comunicados");
+    const lista = (r.ok && r.corpo.comunicados) || [];
+    $("avisos").replaceChildren(...(lista.length ? lista.map((c) => el("section", { className: "curso" },
+      el("h2", { textContent: c.titulo }), el("p", { className: "sub", textContent: fmtData(c.em) }),
+      el("p", { className: "aviso-item", textContent: c.texto }))) : [el("p", { className: "vazio", textContent: "Nenhum aviso no momento." })]));
+  }
+  async function carregarChamados() {
+    const r = await api("/api/portal/comunicacao?item=suporte");
+    const lista = (r.ok && r.corpo.chamados) || [];
+    $("chamados").replaceChildren(...(lista.length ? lista.map((c) => el("section", { className: "curso" },
+      el("span", { className: "selo" + (c.estado === "respondido" ? "" : " bloq"), textContent: c.estado === "respondido" ? "Respondido" : "Aguardando resposta" }),
+      el("h2", { textContent: c.assunto }), el("p", { className: "sub", textContent: "Aberto em " + fmtData(c.em) }),
+      el("p", { className: "aviso-item", textContent: c.mensagem }),
+      ...(c.resposta ? [el("p", { className: "aviso-item", textContent: "Resposta: " + c.resposta })] : []))) : [el("p", { className: "vazio", textContent: "Você ainda não abriu chamados." })]));
+  }
+  $("form-suporte").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const assunto = $("sup-assunto").value.trim(), mensagem = $("sup-mensagem").value.trim();
+    if (assunto.length < 3 || mensagem.length < 10) return aviso($("aviso-painel"), "Escreva um assunto e uma mensagem com pelo menos 10 caracteres.", "erro");
+    const r = await api("/api/portal/comunicacao", { method: "POST", body: JSON.stringify({ acao: "suporte", assunto, mensagem }) });
+    if (!r.ok) return aviso($("aviso-painel"), r.corpo.erro || (r.status === 404 ? "O suporte fica disponível depois do cadastro acadêmico." : "Não foi possível enviar agora."), "erro");
+    $("sup-assunto").value = ""; $("sup-mensagem").value = "";
+    aviso($("aviso-painel"), "Chamado enviado. A resposta aparece aqui.", "ok");
+    carregarChamados();
+  });
 
   const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   async function emitirDocumento(tipo, matricula, botao) {

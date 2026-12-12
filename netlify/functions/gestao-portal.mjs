@@ -8,6 +8,10 @@ import { armazenamento } from "../lib/portal-lib.mjs";
 import { enviarAva } from "../lib/ava-cliente.mjs";
 import { eventosRecentes, falhas, listarMatriculas, reenviarAva, resumo } from "../lib/portal-gestao.mjs";
 import { ultimasLimpezas } from "../lib/portal-lib.mjs";
+import { getStore } from "@netlify/blobs";
+import {
+  indicadoresUso, lojaComunicacao, publicarComunicado, responderChamado, todosChamados, todosComunicados, validarComunicado,
+} from "../lib/portal-comunicacao.mjs";
 
 const json = (status, corpo) => new Response(JSON.stringify(corpo), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
@@ -26,14 +30,33 @@ export default async (req, context) => {
     }
     if (item === "eventos") return json(200, { ok: true, eventos: await eventosRecentes(s) });
     if (item === "falhas") return json(200, { ok: true, falhas: await falhas(s) });
+    if (item === "suporte") return json(200, { ok: true, chamados: await todosChamados(lojaComunicacao()) });
+    if (item === "comunicados") return json(200, { ok: true, comunicados: await todosComunicados(lojaComunicacao()) });
+    if (item === "uso") {
+      return json(200, { ok: true, ...(await indicadoresUso({
+        portal: s, provas: getStore({ name: "provas", consistency: "strong" }),
+        emissoes: getStore({ name: "emissoes", consistency: "strong" }), comunicacao: lojaComunicacao(),
+      })) });
+    }
     return json(400, { erro: "item inválido" });
   }
 
   if (req.method !== "POST") return json(405, { erro: "método não permitido" });
   if (!origemValida(req)) return json(403, { erro: "origem não permitida" });
-  if (!pode(identidade, "configurar")) return json(403, { erro: "sem permissão" });
   let corpo;
   try { corpo = await req.json(); } catch { return json(400, { erro: "dados inválidos" }); }
+  // Comunicados e respostas de suporte: perfis que gravam na Gestão
+  if (corpo.acao === "publicar-comunicado" || corpo.acao === "responder-suporte") {
+    if (!pode(identidade, "gravar")) return json(403, { erro: "sem permissão" });
+    if (corpo.acao === "publicar-comunicado") {
+      const erros = validarComunicado(corpo);
+      if (erros.length) return json(422, { erros });
+      return json(200, { ok: true, comunicado: await publicarComunicado(lojaComunicacao(), corpo, identidade.quem) });
+    }
+    const r = await responderChamado(lojaComunicacao(), corpo.id, corpo.resposta, identidade.quem);
+    return r.erro ? json(r.status, { erro: r.erro }) : json(200, r);
+  }
+  if (!pode(identidade, "configurar")) return json(403, { erro: "sem permissão" });
   if (corpo.acao !== "reenviar-ava") return json(400, { erro: "ação inválida" });
   const r = await reenviarAva(s, corpo.id, enviarAva);
   if (r.erro) return json(r.status, { erro: r.erro });

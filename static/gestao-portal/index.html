@@ -47,6 +47,21 @@ button.acao{cursor:pointer;color:var(--pet2);border-color:var(--pet2)}
   <div class="kpis" id="kpis"></div>
   <p id="aviso" class="aviso" role="status" aria-live="polite"></p>
 
+  <h2>Uso nos últimos 30 dias</h2>
+  <div class="kpis" id="uso"></div>
+
+  <h2>Suporte ao aluno</h2>
+  <div class="tabela"><table><thead><tr><th>Aberto em</th><th>Aluno</th><th>RA</th><th>Assunto e mensagem</th><th>Situação</th><th>Resposta</th></tr></thead><tbody id="suporte"></tbody></table></div>
+
+  <h2>Comunicados</h2>
+  <form id="form-comunicado" class="kpi" style="display:grid;gap:8px">
+    <label>Título <input id="com-titulo" maxlength="140" style="width:100%;padding:8px"></label>
+    <label>Texto <textarea id="com-texto" rows="3" maxlength="4000" style="width:100%;padding:8px"></textarea></label>
+    <label>Para <select id="com-publico"><option value="todos">Todos os alunos</option></select></label>
+    <button type="submit" class="acao">Publicar comunicado</button>
+  </form>
+  <div class="tabela" style="margin-top:10px"><table><thead><tr><th>Publicado em</th><th>Título</th><th>Para</th><th>Por</th></tr></thead><tbody id="comunicados"></tbody></table></div>
+
   <h2>Falhas de processamento</h2>
   <div class="tabela"><table><thead><tr><th>Quando</th><th>Curso</th><th>Ação</th><th>Pedido</th><th>Motivo</th><th>Situação</th></tr></thead><tbody id="falhas"></tbody></table></div>
 
@@ -124,9 +139,45 @@ button.acao{cursor:pointer;color:var(--pet2);border-color:var(--pet2)}
     } finally { botao.disabled = false; }
   }
 
+
+  async function carregarComunicacao() {
+    try {
+      const [u, s, c] = await Promise.all([pedir("GET", "/api/gestao/portal?item=uso"), pedir("GET", "/api/gestao/portal?item=suporte"), pedir("GET", "/api/gestao/portal?item=comunicados")]);
+      const kpi = (valor, rotulo, alerta) => el("div", { className: "kpi" + (alerta ? " alerta" : "") }, el("b", { textContent: String(valor) }), el("span", { textContent: rotulo }));
+      $("uso").replaceChildren(kpi(u.sessoesCriadas, "entradas no portal"), kpi(u.downloads, "downloads de material"), kpi(u.provasEnviadas, "provas enviadas"), kpi(u.documentosEmitidos, "documentos emitidos"), kpi(u.chamadosAbertos, "chamados aguardando", u.chamadosAbertos > 0));
+      $("suporte").replaceChildren(...(s.chamados.length ? s.chamados.map((x) => {
+        const resp = el("td");
+        if (x.resposta) resp.textContent = x.resposta;
+        else {
+          const campo = el("textarea", { rows: 2, placeholder: "Responder…" }); campo.style.width = "100%";
+          const b = el("button", { type: "button", className: "acao", textContent: "Enviar resposta" });
+          b.addEventListener("click", async () => { try { await pedir("POST", "/api/gestao/portal", { acao: "responder-suporte", id: x.id, resposta: campo.value }); aviso("Resposta enviada.", "ok"); carregarComunicacao(); } catch (e) { aviso("Não foi possível responder: " + e.message, "erro"); } });
+          resp.append(campo, b);
+        }
+        return el("tr", {}, el("td", { textContent: data(x.em) }), el("td", { textContent: x.nome || "—" }), el("td", { textContent: x.ra }),
+          el("td", {}, el("b", { textContent: x.assunto }), el("div", { textContent: x.mensagem })),
+          el("td", {}, el("span", { className: "selo" + (x.estado === "respondido" ? "" : " ruim"), textContent: x.estado === "respondido" ? "Respondido" : "Aberto" })), resp);
+      }) : [linhaVazia(6, "Nenhum chamado.")]));
+      $("comunicados").replaceChildren(...(c.comunicados.length ? c.comunicados.map((x) => el("tr", {}, el("td", { textContent: data(x.em) }), el("td", { textContent: x.titulo }), el("td", { textContent: x.publico === "todos" ? "Todos" : x.publico }), el("td", { textContent: x.autor || "—" }))) : [linhaVazia(4, "Nenhum comunicado.")]));
+    } catch (err) { aviso("Comunicação: " + err.message, "erro"); }
+  }
+  $("form-comunicado").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await pedir("POST", "/api/gestao/portal", { acao: "publicar-comunicado", titulo: $("com-titulo").value, texto: $("com-texto").value, publico: $("com-publico").value });
+      $("com-titulo").value = ""; $("com-texto").value = "";
+      aviso("Comunicado publicado.", "ok"); carregarComunicacao();
+    } catch (err) { aviso("Não foi possível publicar: " + err.message, "erro"); }
+  });
+  async function preencherPublicos() {
+    try {
+      const d = await pedir("GET", "/api/dados?col=cursos");
+      for (const x of d.docs) $("com-publico").append(el("option", { value: "gestao:" + x.id, textContent: "Curso: " + x.data.nome }));
+    } catch (_) {}
+  }
   $("filtro-situacao").addEventListener("change", carregar);
   $("sair").addEventListener("click", () => { netlifyIdentity.logout(); location.href = "/acesso/"; });
-  netlifyIdentity.on("init", (u) => { if (!u) { location.href = "/acesso/"; return; } carregar(); });
+  netlifyIdentity.on("init", (u) => { if (!u) { location.href = "/acesso/"; return; } carregar(); carregarComunicacao(); preencherPublicos(); });
   netlifyIdentity.init();
 })();
 </script>

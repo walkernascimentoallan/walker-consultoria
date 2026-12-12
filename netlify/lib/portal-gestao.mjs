@@ -3,6 +3,7 @@
 // que reenvia ao AVA o estado atual da matrícula (sem alterar a matrícula).
 // Sem dados pessoais além do nome e do RA: o portal guarda e-mail e CPF só como hash.
 import CATALOGO from "../portal/catalogo.json" with { type: "json" };
+import { avisarEquipe } from "./portal-comunicacao.mjs";
 
 export const LIMITE_EVENTOS = 200;
 const HASH_RE = /^[a-f0-9]{64}$/;
@@ -90,6 +91,9 @@ export async function resumo(s, agora = Date.now()) {
 export async function registrarFalha(s, { idEvento, curso, acao, pedido, motivo, agora = new Date().toISOString() }) {
   const texto = String(motivo || "").replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[e-mail]").replace(/\d{11}/g, "[número]").slice(0, 160);
   await s.setJSON(`falhas/${agora}-${String(idEvento || "").slice(0, 16)}`, { idEvento, curso, acao, pedido, motivo: texto, em: agora }, { onlyIfNew: true });
+  // Alerta opcional para a equipe (só com ALERTA_EMAIL configurado); nunca impede o registro
+  await avisarEquipe("ALERTA_EMAIL", "Falha no processamento de compra do Portal do Aluno",
+    `Pedido ${pedido || "sem número"} (${curso}, ${acao}) não foi processado: ${texto}. A Kiwify reenviará o aviso. Veja o painel do Portal do Aluno na Gestão.`);
 }
 
 // Reenvia ao AVA o estado atual de uma matrícula (conciliação manual).

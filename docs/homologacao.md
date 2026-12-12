@@ -129,3 +129,10 @@ Testes em memória usaram o handler real do AVA. A integração entre dois sites
 - As 5 cópias antigas sem cifra, na raiz da loja `backups`, não são lidas, listadas pela API nem apagadas.
 - Correções de 08/12: `26405c9` (sessão de acesso temporário sem permissões) não se aplica, porque o acesso temporário foi removido desta branch; `9ebf7ef` (cópias cifradas em `cifrado/diario/`, sem sobrescrever, sem tocar nas antigas) foi reimplementada aqui com testes. Os commits originais não estão no GitHub.
 - Testes do portal: precisam do AVA (`sga-ava`, branch `ava-fase1` ou `api-matriculas`) numa pasta irmã ou em `SGA_AVA_DIR`.
+
+## 10. Comunicação (12/12/2026)
+
+- Comunicados: a equipe publica no painel `/gestao-portal/` (perfis que gravam na Gestão). O aluno vê na aba Avisos os comunicados gerais e os dos próprios cursos.
+- Suporte: o aluno abre chamados na aba Suporte (limite de 5 por hora); a equipe responde no painel.
+- Variáveis opcionais (sem elas, nada é enviado por e-mail e o resto funciona): `SUPORTE_EMAIL` recebe aviso de chamado novo; `ALERTA_EMAIL` recebe aviso de falha no processamento de compra. Os avisos não levam CPF nem e-mail de aluno.
+- Indicadores de uso (30 dias): entradas no portal, downloads, provas enviadas, documentos emitidos e chamados aguardando.
