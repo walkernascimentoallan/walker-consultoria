@@ -60,6 +60,7 @@ th{font-size:12px;color:var(--muted);font-weight:600}
 :root[data-theme=dark] .tag{background:#16302f;color:#e6efee}
 :root[data-theme=dark] .muted,:root[data-theme=dark] th,:root[data-theme=dark] .stat span,:root[data-theme=dark] label{color:#a6bdbb}
 :root[data-theme=dark] .alert{background:#3a2f12;color:#f3d98a}
+.link-portal{color:inherit;border:1px solid currentColor;border-radius:6px;padding:6px 10px;text-decoration:none;font-size:14px;opacity:.9}
 </style>
 </head>
 <body>
@@ -68,6 +69,7 @@ th{font-size:12px;color:var(--muted);font-weight:600}
   <nav id="nav"></nav>
   <div class="topo">
     <button class="theme-btn" id="tema" type="button" aria-label="Ativar modo noturno" title="Modo noturno"><svg class="ic-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="currentColor"/></svg><svg class="ic-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <a id="linkPortal" href="/gestao-portal/" class="link-portal">Portal do Aluno</a>
     <button id="sair" type="button">Sair</button>
   </div>
 </header>
@@ -854,13 +856,14 @@ async function gerarHistorico() {
     const d = discById(m.disciplinaId);
     return { disciplina: d ? d.nome : '(removida)', periodo: m.periodoLetivo || '—', ch: d ? d.ch : '—', nota: m.nota ?? '—', situacao: m.situacao };
   });
+  // Registro com a conta individual da equipe (token do Netlify Identity), exigida por /api/verificar
   try {
-    const r = await fetch('/api/verificar', {
-      method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ codigo, nome: a.nome, matricula: a.matricula, curso: curso ? curso.nome : '' }),
-    });
-    if (!r.ok) { if (w) w.close(); showMsg('Não foi possível registrar a emissão. O histórico não foi gerado.'); return; }
-  } catch (e) { if (w) w.close(); showMsg('Sem conexão para registrar a emissão.'); return; }
+    await pedir('POST', '/api/verificar', { codigo, nome: a.nome, matricula: a.matricula, curso: curso ? curso.nome : '' });
+  } catch (e) {
+    if (w) w.close();
+    showMsg(e.code === 'erro' && !navigator.onLine ? 'Sem conexão para registrar a emissão.' : 'Não foi possível registrar a emissão. O histórico não foi gerado.' + (e.code === 'permission-denied' || e.code === 'revoked' ? ' Sua conta não tem permissão para registrar emissões.' : ''));
+    return;
+  }
   const linhas = linhasDados.map(l => `<tr><td>${esc(l.disciplina)}</td><td>${esc(l.periodo)}</td><td>${esc(l.ch)} h</td><td>${esc(l.nota)}</td><td>${esc(l.situacao)}</td></tr>`).join('');
   w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Histórico ${esc(a.matricula)}</title>
     <style>
@@ -895,6 +898,12 @@ function renderDiploma() {
   const a = alunoById(selAluno);
   const curso = cursoById(a.cursoId);
   const opts = state.alunos.map(x => `<option value="${x.id}" ${x.id === a.id ? 'selected' : ''}>${esc(x.nome)} (${esc(x.matricula)})</option>`).join('');
+  // Curso livre emite certificado, não diploma (regra regulatória)
+  if (curso && curso.nivel === 'Curso livre') return `
+    <div id="msg"></div>
+    <div class="card"><form class="row"><label>Aluno<select id="selAluno">${opts}</select></label></form></div>
+    <div class="card"><h2>Emissão de diploma</h2>
+      <p class="muted" id="diplomaBloqueado">${esc(curso.nome)} é curso livre. Curso livre emite certificado, não diploma.</p></div>`;
   return `
     <div id="msg"></div>
     <div class="card"><form class="row"><label>Aluno<select id="selAluno">${opts}</select></label></form></div>
@@ -907,18 +916,20 @@ function renderDiploma() {
 }
 
 async function emitirDiploma() {
-  const w = window.open('', '_blank');
   const a = alunoById(selAluno);
   const curso = cursoById(a.cursoId);
+  if (curso && curso.nivel === 'Curso livre') { showMsg('Curso livre emite certificado, não diploma.'); return; }
+  const w = window.open('', '_blank');
   const hoje = new Date().toLocaleDateString('pt-BR');
   const codigo = codigoVerificacao('DIP|' + a.matricula + '|' + hoje + '|' + Date.now());
+  // Registro com a conta individual da equipe (token do Netlify Identity), exigida por /api/verificar
   try {
-    const r = await fetch('/api/verificar', {
-      method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ codigo, nome: a.nome, matricula: a.matricula, curso: curso ? curso.nome : '' }),
-    });
-    if (!r.ok) { if (w) w.close(); showMsg('Não foi possível registrar o diploma.'); return; }
-  } catch (e) { if (w) w.close(); showMsg('Sem conexão para registrar o diploma.'); return; }
+    await pedir('POST', '/api/verificar', { codigo, nome: a.nome, matricula: a.matricula, curso: curso ? curso.nome : '' });
+  } catch (e) {
+    if (w) w.close();
+    showMsg(e.code === 'erro' && !navigator.onLine ? 'Sem conexão para registrar o diploma.' : 'Não foi possível registrar o diploma.' + (e.code === 'permission-denied' || e.code === 'revoked' ? ' Sua conta não tem permissão para registrar emissões.' : ''));
+    return;
+  }
   w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Diploma ${esc(a.matricula)}</title>
     <style>
       body { font-family: "Albert Sans", system-ui, sans-serif; color:#142b2d; margin:0; }
