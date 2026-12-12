@@ -11,7 +11,7 @@ const { default: backup } = await import("../../netlify/functions/backup.mjs");
 const { default: exclusao } = await import("../../netlify/functions/gestao-exclusao.mjs");
 const { default: leads } = await import("../../netlify/functions/leads.mjs");
 const { default: whatsapp } = await import("../../netlify/functions/whatsapp.mjs");
-const { empacotar, desempacotar, restaurar, chaveDe, FORMATO } = await import("../../netlify/lib/backup-lib.mjs");
+const { empacotar, desempacotar, restaurar, chaveDe, FORMATO, PREFIXO_CIFRADO } = await import("../../netlify/lib/backup-lib.mjs");
 
 const CHAVE_HEX = "a".repeat(64);
 const DONO = "dono@walkerconsultoria.test";
@@ -46,6 +46,7 @@ beforeEach(() => {
   limparLojas();
   mensagens.length = 0;
   process.env.BREVO_API_KEY = AMBIENTE.BREVO_API_KEY;
+  process.env.BACKUP_ATIVO = "sim";
   process.env.PORTAL_SEGREDO = AMBIENTE.PORTAL_SEGREDO;
   process.env.PORTAL_REMETENTE = AMBIENTE.PORTAL_REMETENTE;
   process.env.BACKUP_CHAVE = CHAVE_HEX;
@@ -248,13 +249,14 @@ test("retenção: mantém as 30 cópias cifradas mais recentes e não apaga cóp
   await b.setJSON("1999-12-31", { cursos: [], alunos: [], matriculas: [], config: null, gerado_em: "antigo" });
   for (let d = 1; d <= 31; d++) {
     const dia = `2000-01-${String(d).padStart(2, "0")}`;
-    await b.setJSON(dia, empacotar(estado, chaveDe(CHAVE_HEX)));
+    await b.setJSON(PREFIXO_CIFRADO + dia, empacotar(estado, chaveDe(CHAVE_HEX)));
   }
   await alunoDeTeste(ctxAdmin());
   await backup();
   const restantes = chaves(b, "").sort();
   assert.ok(restantes.includes("1999-12-31"), "cópia sem cifra preservada para verificação manual");
-  assert.equal(restantes.includes("2000-01-01"), false, "cópia cifrada antiga removida além das 30");
+  assert.equal(restantes.includes(PREFIXO_CIFRADO + "2000-01-01"), false, "cópia cifrada antiga removida além das 30");
+  assert.equal(chaves(b, PREFIXO_CIFRADO).length, 30);
 });
 
 test("restauração: grava em loja de teste, recusa a loja de produção e confere a integridade", async () => {
@@ -369,4 +371,56 @@ test("falha inesperada na exclusão: a resposta não afirma que nada foi apagado
   assert.equal(/Nada foi apagado/.test(corpo.erro), false);
   assert.match(corpo.erro, /backups\/pre-exclusao/);
   assert.match(corpo.erro, /confira o estado/);
+});
+
+// ---------- contenção de 07/12/2026 (2fa6e0f) incorporada ----------
+
+test("contenção: sem BACKUP_ATIVO=sim a rotina não grava nada e a leitura responde 410", async () => {
+  delete process.env.BACKUP_ATIVO;
+  await alunoDeTeste(ctxAdmin());
+  const r = await backup();
+  assert.equal(r.status, 410);
+  assert.equal(chaves(getStore({ name: "backups" }), "").length, 0);
+  const adm = await dados(req("/api/dados?acao=backup"), ctxAdmin());
+  assert.equal(adm.status, 410);
+  const sec = await dados(req("/api/dados?acao=backup"), ctxSecretaria());
+  assert.equal(sec.status, 403, "sem permissão continua 403, antes da contenção");
+});
+
+test("contenção: cópia antiga sem cifra nunca é devolvida pela API, nem sendo a mais recente", async () => {
+  const b = getStore({ name: "backups" });
+  await b.setJSON("2099-12-31", { cursos: [], alunos: [{ id: "x", nome: "Texto Claro" }], matriculas: [], config: null });
+  const r = await dados(req("/api/dados?acao=backup"), ctxAdmin());
+  assert.equal(r.status, 404, "só o prefixo cifrado é consultado");
+  assert.equal((await r.text()).includes("Texto Claro"), false);
+  assert.ok(conteudoBruto("backups", "2099-12-31"), "a cópia antiga continua intacta");
+});
+
+test("contenção: objeto fora do formato cifrado dentro do prefixo é recusado (409)", async () => {
+  const b = getStore({ name: "backups" });
+  await b.setJSON(PREFIXO_CIFRADO + "2099-12-31", { alunos: [{ nome: "Texto Claro" }] });
+  const r = await dados(req("/api/dados?acao=backup"), ctxAdmin());
+  assert.equal(r.status, 409);
+  assert.equal((await r.text()).includes("Texto Claro"), false);
+});
+
+test("backup ativo: grava cifrado no prefixo, admin lê a cópia e a leitura fica no log", async () => {
+  await alunoDeTeste(ctxAdmin());
+  await backup();
+  const b = getStore({ name: "backups" });
+  assert.equal(chaves(b, "").every((k) => k.startsWith(PREFIXO_CIFRADO)), true);
+  const r = await dados(req("/api/dados?acao=backup"), ctxAdmin());
+  assert.equal(r.status, 200);
+  const corpo = await r.json();
+  assert.ok(corpo.chave.startsWith(PREFIXO_CIFRADO));
+  assert.equal(Object.keys(corpo.backup.alunos).length, 1);
+  const logs = chaves(sistema(), "log/").map((k) => JSON.parse(conteudoBruto("sistema", k)));
+  assert.ok(logs.some((l) => l.op === "ler_backup"));
+});
+
+test("backup não sobrescreve: segunda cópia no mesmo dia ganha chave própria", async () => {
+  await alunoDeTeste(ctxAdmin());
+  await backup();
+  await backup();
+  assert.equal(chaves(getStore({ name: "backups" }), PREFIXO_CIFRADO).length, 2);
 });

@@ -8,7 +8,7 @@ import { getStore } from "@netlify/blobs";
 import { CORS_SITE, EMAIL_RE, texto } from "../lib/seguranca.mjs";
 import { identificar, pode, permissaoDaOperacao } from "../lib/equipe.mjs";
 import { ehMascarado, mascararRegistro, podeVerCompleto } from "../lib/privacidade.mjs";
-import { chaveDe, desempacotar } from "../lib/backup-lib.mjs";
+import { backupAtivo, chaveDe, desempacotar, FORMATO, ultimaCopiaCifrada } from "../lib/backup-lib.mjs";
 import { normEmail, soDigitos } from "../lib/cert-lib.mjs";
 import { lojaIdentidades } from "../lib/ra.mjs";
 import { recalcularAluno, removerAluno } from "../lib/vinculo-academico.mjs";
@@ -261,14 +261,15 @@ export default async (req, context) => {
     const url = new URL(req.url);
     if (url.searchParams.get("acao") === "backup") {
       if (!pode(identidade, "backup")) return json(403, { erro: "sem permissão para cópias de segurança" });
+      // Contenção de 07/12/2026: sem BACKUP_ATIVO=sim a leitura continua suspensa
+      if (!backupAtivo()) return json(410, { erro: "suspenso" });
+      // Só cópias cifradas do prefixo próprio. Cópias antigas sem cifra nunca são abertas pela API.
       const b = getStore({ name: "backups", consistency: "strong" });
-      const { blobs } = await b.list();
-      if (!blobs.length) return json(404, { erro: "nenhum backup ainda" });
-      const ultimo = blobs.map((x) => x.key).sort().pop();
-      const pacote = await b.get(ultimo, { type: "json" });
-      // Abre a cópia cifrada só para quem tem permissão; a leitura também fica no log
-      await registrar(dados, identidade, { op: "ler_backup", col: "backups", id: ultimo });
-      return json(200, { chave: ultimo, backup: desempacotar(pacote, chaveDe(process.env.BACKUP_CHAVE)) });
+      const ultima = await ultimaCopiaCifrada(b);
+      if (!ultima) return json(404, { erro: "nenhum backup ainda" });
+      if (!ultima.pacote || ultima.pacote.formato !== FORMATO) return json(409, { erro: "cópia fora do formato cifrado: leitura recusada" });
+      await registrar(dados, identidade, { op: "ler_backup", col: "backups", id: ultima.chave });
+      return json(200, { chave: ultima.chave, backup: desempacotar(ultima.pacote, chaveDe(process.env.BACKUP_CHAVE)) });
     }
     if (!pode(identidade, "ler")) return json(403, { erro: "sem permissão" });
     const col = url.searchParams.get("col");

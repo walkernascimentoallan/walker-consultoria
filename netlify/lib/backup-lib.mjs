@@ -6,6 +6,24 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEq
 import { marcarIndicePronto, reconstruirIndice } from "./vinculo-academico.mjs";
 
 export const FORMATO = "wce-backup-2";
+// Cópias novas ficam só neste prefixo. As cópias antigas, na raiz da loja e sem cifra,
+// nunca são lidas pela API nem apagadas pela rotina (preservação de evidência, 07/12/2026).
+export const PREFIXO_CIFRADO = "cifrado/diario/";
+
+// A rotina e a leitura só funcionam com BACKUP_ATIVO=sim. Sem isso vale a contenção
+// publicada em produção em 07/12/2026 (commit 2fa6e0f): rotina parada e leitura suspensa.
+export function backupAtivo(env = process.env) {
+  return String(env.BACKUP_ATIVO || "").trim().toLowerCase() === "sim";
+}
+
+// Última cópia cifrada (só dentro do prefixo). Devolve null se não houver.
+export async function ultimaCopiaCifrada(loja) {
+  const { blobs } = await loja.list({ prefix: PREFIXO_CIFRADO });
+  const chaves = blobs.map((b) => b.key).sort();
+  if (!chaves.length) return null;
+  const chave = chaves[chaves.length - 1];
+  return { chave, pacote: await loja.get(chave, { type: "json" }) };
+}
 // "pessoas" é a identidade acadêmica (um RA por pessoa). Sem ela na cópia, a pessoa se perderia.
 const COLECOES = ["cursos", "pessoas", "alunos", "matriculas", "log"];
 

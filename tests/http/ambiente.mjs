@@ -1,6 +1,8 @@
 // Prepara o ambiente de teste: hook de Blobs, variáveis, Brevo simulado e AVA real em memória.
 import { register } from "node:module";
 import { join } from "node:path";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 register("./hook.mjs", import.meta.url);
 
 export const AMBIENTE = {
@@ -19,10 +21,24 @@ Object.assign(process.env, AMBIENTE);
 export const mensagens = [];
 const fetchOriginal = globalThis.fetch;
 
-// AVA: usa o handler real do repositório sga-ava, se estiver disponível
-const DIR_AVA = process.env.SGA_AVA_DIR || "/home/claude/sga-ava";
+// AVA: usa o handler real do repositório sga-ava, branch api-matriculas.
+// Procura, nesta ordem: SGA_AVA_DIR, pastas irmãs comuns. Se não achar, falha com instrução clara
+// (antes, a pasta era fixa e a falha aparecia como erro 500 em 44 testes).
+const CANDIDATOS_AVA = [
+  process.env.SGA_AVA_DIR,
+  fileURLToPath(new URL("../../../sga-ava-api", import.meta.url)),
+  fileURLToPath(new URL("../../../ava-api", import.meta.url)),
+  fileURLToPath(new URL("../../../sga-ava", import.meta.url)),
+].filter(Boolean);
+export const DIR_AVA = CANDIDATOS_AVA.find((d) => existsSync(join(d, "netlify/functions/matriculas.mjs"))) || null;
 let avaHandler = null;
 export async function carregarAva() {
+  if (!DIR_AVA) {
+    throw new Error(
+      "AVA não encontrado para os testes. Clone o sga-ava na branch api-matriculas e defina SGA_AVA_DIR com a pasta, " +
+      "por exemplo: git clone -b api-matriculas https://github.com/walkernascimentoallan/sga-ava ../sga-ava-api"
+    );
+  }
   if (!avaHandler) {
     avaHandler = (await import(join(DIR_AVA, "netlify/functions/matriculas.mjs"))).default;
   }
