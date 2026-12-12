@@ -9,6 +9,8 @@ import { enviarAva } from "../lib/ava-cliente.mjs";
 import { eventosRecentes, falhas, listarMatriculas, reenviarAva, resumo } from "../lib/portal-gestao.mjs";
 import { ultimasLimpezas } from "../lib/portal-lib.mjs";
 import { getStore } from "@netlify/blobs";
+import { bancoDa, configDa, idValido, lojaProvas, validarQuestao } from "../lib/portal-provas.mjs";
+import { NIVEIS_DIFICULDADE, validarBanco } from "../lib/sga-ava/prova.mjs";
 import {
   indicadoresUso, lojaComunicacao, publicarComunicado, responderChamado, todosChamados, todosComunicados, validarComunicado,
 } from "../lib/portal-comunicacao.mjs";
@@ -30,6 +32,17 @@ export default async (req, context) => {
     }
     if (item === "eventos") return json(200, { ok: true, eventos: await eventosRecentes(s) });
     if (item === "falhas") return json(200, { ok: true, falhas: await falhas(s) });
+    if (item === "questoes") {
+      const curso = url.searchParams.get("curso") || "", disciplina = url.searchParams.get("disciplina") || "";
+      if (!idValido(curso) || !idValido(disciplina)) return json(400, { erro: "curso e disciplina obrigatórios" });
+      const provas = lojaProvas();
+      const banco = await bancoDa(provas, curso, disciplina);
+      const cfg = await configDa(provas, curso, disciplina);
+      const pendencias = validarBanco(banco, cfg.composicao);
+      // Gabarito visível só para a equipe, nesta rota protegida
+      return json(200, { ok: true, questoes: banco, config: cfg, pronta: !pendencias.length, pendencias,
+        porNivel: Object.fromEntries(NIVEIS_DIFICULDADE.map((n) => [n, banco.filter((q) => q.dificuldade === n).length])) });
+    }
     if (item === "suporte") return json(200, { ok: true, chamados: await todosChamados(lojaComunicacao()) });
     if (item === "comunicados") return json(200, { ok: true, comunicados: await todosComunicados(lojaComunicacao()) });
     if (item === "uso") {
@@ -46,6 +59,20 @@ export default async (req, context) => {
   let corpo;
   try { corpo = await req.json(); } catch { return json(400, { erro: "dados inválidos" }); }
   // Comunicados e respostas de suporte: perfis que gravam na Gestão
+  // Banco de questões pela Gestão (mesma validação da rota de administração)
+  if (corpo.acao === "gravar-questao") {
+    if (!pode(identidade, "gravar")) return json(403, { erro: "sem permissão" });
+    if (!idValido(corpo.curso) || !idValido(corpo.disciplina)) return json(400, { erro: "curso e disciplina obrigatórios" });
+    const q = corpo.questao || {};
+    const erros = validarQuestao(q);
+    if (erros.length) return json(422, { erros });
+    await lojaProvas().setJSON(`banco/${corpo.curso}/${corpo.disciplina}/${q.id}`, {
+      enunciado: String(q.enunciado).trim(), dificuldade: q.dificuldade,
+      alternativas: q.alternativas.map((a) => ({ texto: String(a.texto).trim(), correta: a.correta === true })),
+      atualizada_em: new Date().toISOString(), atualizada_por: identidade.quem,
+    });
+    return json(200, { ok: true, id: q.id });
+  }
   if (corpo.acao === "publicar-comunicado" || corpo.acao === "responder-suporte") {
     if (!pode(identidade, "gravar")) return json(403, { erro: "sem permissão" });
     if (corpo.acao === "publicar-comunicado") {

@@ -33,6 +33,7 @@ select,button.acao{padding:8px 10px;border:1px solid #c9d3d2;border-radius:8px;f
 button.acao{cursor:pointer;color:var(--pet2);border-color:var(--pet2)}
 .aviso{min-height:20px;font-size:14px;margin-top:10px}
 .aviso.erro{color:var(--err)}.aviso.ok{color:var(--ok)}
+.oculto{display:none}
 .vazio{color:var(--muted);font-size:14px;padding:12px}
 </style>
 </head>
@@ -52,6 +53,19 @@ button.acao{cursor:pointer;color:var(--pet2);border-color:var(--pet2)}
 
   <h2>Suporte ao aluno</h2>
   <div class="tabela"><table><thead><tr><th>Aberto em</th><th>Aluno</th><th>RA</th><th>Assunto e mensagem</th><th>Situação</th><th>Resposta</th></tr></thead><tbody id="suporte"></tbody></table></div>
+
+  <h2>Banco de questões das provas</h2>
+  <div class="filtros">
+    <label for="q-disciplina">Disciplina</label><select id="q-disciplina"><option value="">Escolha a disciplina</option></select>
+    <span id="q-resumo" class="sub"></span>
+  </div>
+  <form id="form-questao" class="kpi oculto" style="display:grid;gap:8px">
+    <label>Enunciado <textarea id="q-enunciado" rows="3" style="width:100%;padding:8px"></textarea></label>
+    <label>Dificuldade <select id="q-dificuldade"><option value="facil">Fácil</option><option value="intermediaria">Intermediária</option><option value="dificil">Difícil</option></select></label>
+    <fieldset id="q-alternativas" style="border:1px solid var(--line);border-radius:8px"><legend>Alternativas (marque a correta)</legend></fieldset>
+    <button type="submit" class="acao">Salvar questão</button>
+  </form>
+  <div class="tabela" style="margin-top:10px"><table><thead><tr><th>Dificuldade</th><th>Enunciado</th><th>Resposta correta</th></tr></thead><tbody id="questoes"></tbody></table></div>
 
   <h2>Comunicados</h2>
   <form id="form-comunicado" class="kpi" style="display:grid;gap:8px">
@@ -169,10 +183,45 @@ button.acao{cursor:pointer;color:var(--pet2);border-color:var(--pet2)}
       aviso("Comunicado publicado.", "ok"); carregarComunicacao();
     } catch (err) { aviso("Não foi possível publicar: " + err.message, "erro"); }
   });
+
+  // ---------- Banco de questões ----------
+  const NIVEL = { facil: "Fácil", intermediaria: "Intermediária", dificil: "Difícil" };
+  for (let i = 0; i < 4; i++) {
+    const linha = el("div", {}, el("input", { type: "radio", name: "q-correta", value: String(i), checked: i === 0 }), el("input", { type: "text", id: "q-alt-" + i, placeholder: "Alternativa " + "ABCD"[i] }));
+    linha.style.cssText = "display:flex;gap:8px;align-items:center;margin:4px 0"; linha.lastChild.style.cssText = "flex:1;padding:8px";
+    $("q-alternativas").append(linha);
+  }
+  async function carregarQuestoes() {
+    const v = $("q-disciplina").value;
+    $("form-questao").classList.toggle("oculto", !v);
+    if (!v) { $("questoes").replaceChildren(); $("q-resumo").textContent = ""; return; }
+    const [curso, disciplina] = v.split("|");
+    try {
+      const r = await pedir("GET", "/api/gestao/portal?item=questoes&curso=" + encodeURIComponent(curso) + "&disciplina=" + encodeURIComponent(disciplina));
+      $("q-resumo").textContent = "Fáceis: " + r.porNivel.facil + " · Intermediárias: " + r.porNivel.intermediaria + " · Difíceis: " + r.porNivel.dificil + " · " + (r.pronta ? "prova pronta para os alunos" : "faltam questões: " + r.pendencias.join(" "));
+      $("questoes").replaceChildren(...(r.questoes.length ? r.questoes.map((q) => el("tr", {}, el("td", { textContent: NIVEL[q.dificuldade] || q.dificuldade }), el("td", { textContent: q.enunciado }), el("td", { textContent: (q.alternativas.find((a) => a.correta) || {}).texto || "—" }))) : [linhaVazia(3, "Nenhuma questão cadastrada.")]));
+    } catch (err) { aviso("Questões: " + err.message, "erro"); }
+  }
+  $("q-disciplina").addEventListener("change", carregarQuestoes);
+  $("form-questao").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const [curso, disciplina] = $("q-disciplina").value.split("|");
+    const correta = Number(document.querySelector("input[name=q-correta]:checked").value);
+    const alternativas = [0, 1, 2, 3].map((i) => ({ texto: $("q-alt-" + i).value.trim(), correta: i === correta })).filter((a) => a.texto);
+    const questao = { id: "q-" + Date.now().toString(36), enunciado: $("q-enunciado").value.trim(), dificuldade: $("q-dificuldade").value, alternativas };
+    try {
+      await pedir("POST", "/api/gestao/portal", { acao: "gravar-questao", curso, disciplina, questao });
+      $("q-enunciado").value = ""; [0, 1, 2, 3].forEach((i) => ($("q-alt-" + i).value = ""));
+      aviso("Questão salva.", "ok"); carregarQuestoes();
+    } catch (err) { aviso("Questão não salva: verifique enunciado, alternativas e a correta.", "erro"); }
+  });
   async function preencherPublicos() {
     try {
       const d = await pedir("GET", "/api/dados?col=cursos");
-      for (const x of d.docs) $("com-publico").append(el("option", { value: "gestao:" + x.id, textContent: "Curso: " + x.data.nome }));
+      for (const x of d.docs) {
+        $("com-publico").append(el("option", { value: "gestao:" + x.id, textContent: "Curso: " + x.data.nome }));
+        for (const disc of x.data.disciplinas || []) $("q-disciplina").append(el("option", { value: x.id + "|" + disc.id, textContent: x.data.nome + " · " + disc.nome }));
+      }
     } catch (_) {}
   }
   $("filtro-situacao").addEventListener("change", carregar);
