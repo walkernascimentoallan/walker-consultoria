@@ -4,3 +4,14 @@
 
 [build.environment]
   PYTHON_VERSION = "3.13"
+
+# Área do Aluno como aplicativo (PWA): o service worker nunca fica preso em cache
+[[headers]]
+  for = "/aluno/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/aluno/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"

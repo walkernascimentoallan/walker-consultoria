@@ -6,6 +6,11 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Área do Aluno | Walker Consultoria Educacional</title>
 <link rel="icon" href="/favicon.svg">
+<link rel="manifest" href="/aluno/manifest.webmanifest">
+<meta name="theme-color" content="#0e3b3d">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Walker Aluno">
 <style>
 :root{--pet:#0e3b3d;--pet2:#17585a;--gold:#c9a24a;--bg:#f4f6f5;--txt:#1d2b2b;--muted:#5f6f6e;--line:#dfe6e5;--err:#9b2c2c;--ok:#1f6b4a}
 *{box-sizing:border-box}
@@ -67,10 +72,30 @@ table.notas th{background:#f0f4f3;color:var(--pet);font-size:13px}
 .prova-nav button:disabled{opacity:.5}
 .dados-pessoais dt{font-size:12px;color:var(--muted);margin-top:10px}
 .dados-pessoais dd{margin:2px 0 0;font-weight:600}
+.sem-rede{background:#fff4e0;color:#7a5200;border-bottom:1px solid #e8c98a;padding:10px 16px;font-size:14px;text-align:center}
+@media (max-width:600px){
+  main{padding:18px 12px 48px}
+  .abas{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin-left:-12px;margin-right:-12px;padding:0 12px}
+  .abas::-webkit-scrollbar{display:none}
+  .abas button{white-space:nowrap;padding:12px 10px;min-height:44px}
+  .curso{padding:16px}
+  .tabela-wrap{background:none;border:0;overflow:visible}
+  table.notas{min-width:0}
+  table.notas thead{display:none}
+  table.notas tr{display:block;background:#fff;border:1px solid var(--line);border-radius:10px;margin-bottom:10px;padding:8px 12px}
+  table.notas td{display:flex;justify-content:space-between;gap:12px;border:0;padding:6px 0}
+  table.notas td::before{content:attr(data-rotulo);color:var(--muted);font-size:13px}
+  table.notas td:first-child{font-weight:700;color:var(--pet);display:block}
+  table.notas td:first-child::before{content:none}
+  .material{flex-wrap:wrap}
+  .material a,.material button,.doc-acoes button{min-height:44px}
+  .doc-acoes button{flex:1 1 100%}
+}
 @media (max-width:480px){.cartao{padding:20px}}
 </style>
 </head>
 <body>
+<div id="sem-rede" class="sem-rede oculto" role="status">Você está sem conexão. As informações aparecem quando a internet voltar.</div>
 <header>
   <div class="marca">WALKER <span>CONSULTORIA</span> · Área do Aluno</div>
   <button id="sair" class="oculto" type="button">Sair</button>
@@ -351,9 +376,9 @@ table.notas th{background:#f0f4f3;color:var(--pet);font-size:13px}
       const linhas = m.disciplinas.map((d) => el("tr", {},
         el("td", { textContent: d.nome }), el("td", { textContent: d.cargaHoraria ? d.cargaHoraria + " h" : "—" }),
         el("td", { textContent: d.periodoLetivo || "—" }), el("td", { textContent: d.situacao }), el("td", { textContent: fmtNota(d.nota) })));
-      const tabela = el("div", { className: "tabela-wrap" }, el("table", { className: "notas" },
+      const tabela = rotular(el("div", { className: "tabela-wrap" }, el("table", { className: "notas" },
         el("thead", {}, el("tr", {}, ...["Disciplina", "Carga horária", "Período", "Situação", "Nota"].map((t) => el("th", { scope: "col", textContent: t })))),
-        el("tbody", {}, ...linhas)));
+        el("tbody", {}, ...linhas))));
       return el("section", { className: "curso" }, el("h2", { textContent: m.curso.nome }),
         el("p", { className: "sub", textContent: "Matrícula " + (m.codigo || "—") + " · ingresso em " + fmtData(m.dataIngresso) + (m.periodo ? " · " + m.periodo + "º período" : "") }),
         resumo, tabela);
@@ -517,6 +542,21 @@ table.notas th{background:#f0f4f3;color:var(--pet);font-size:13px}
       botao.disabled = tipo === "declaracao" && academicoCache && (academicoCache.matriculas.find((x) => x.id === matricula) || {}).situacao !== "Ativo";
     }
   }
+
+
+  // Rótulos das colunas em cada célula, para a tabela virar cartões no celular
+  function rotular(wrap) {
+    const nomes = [...wrap.querySelectorAll("th")].map((th) => th.textContent);
+    wrap.querySelectorAll("tbody tr").forEach((tr) => [...tr.children].forEach((td, i) => td.setAttribute("data-rotulo", nomes[i] || "")));
+    return wrap;
+  }
+
+  // Aviso de conexão e instalação como aplicativo (só a estrutura da página fica guardada)
+  const atualizarRede = () => $("sem-rede").classList.toggle("oculto", navigator.onLine);
+  window.addEventListener("online", atualizarRede);
+  window.addEventListener("offline", atualizarRede);
+  atualizarRede();
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/aluno/sw.js", { scope: "/aluno/" }).catch(() => {});
 
   // Ao abrir a página, reaproveita a sessão se ela ainda existir
   mostrarPainel();
